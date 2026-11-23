@@ -1,7 +1,28 @@
+import type { ReactNode } from 'react'
 import { Icon } from '@iconify/react'
 import { Badge } from './Badge'
 import { Sheet } from './Sheet'
-import type { ArtigoApoio, ArtigoBloco } from '../data/conteudoApoioMock'
+import type { ArtigoBloco } from '../data/conteudoApoioMock'
+
+/** O que o modal precisa de um artigo — vale para os artigos de apoio
+   (`ArtigoApoio`) e para a biblioteca da landing (`ArtigoBiblioteca`).
+   Autor e data são opcionais: a biblioteca não tem. Sem `imagem` nem
+   `capa`, o artigo abre sem a área de imagem no topo. */
+export interface ArtigoLeitura {
+  titulo: string
+  categoria: string
+  resumo: string
+  tempoLeituraMin: number
+  capa?: string
+  imagem?: string
+  icone?: string
+  autor?: string
+  publicadoEm?: string
+  corpo: ArtigoBloco[]
+  /** Selo da categoria no lugar do Badge neutro (ex.: o badge colorido da
+     editoria, na biblioteca da landing). */
+  selo?: ReactNode
+}
 
 /* Detalhe do artigo de apoio — em Sheet, mesma interação da antiga Academia
    YNA (Pro30Artigo): imagem de destaque, meta (autor/data/leitura) e corpo
@@ -10,7 +31,7 @@ import type { ArtigoApoio, ArtigoBloco } from '../data/conteudoApoioMock'
 
    `aviso` é opcional e serve à landing pós-avaliação (`/conhecer-yna`):
    uma nota no fim do artigo dizendo que aquilo é uma prévia. */
-export function ArtigoModal({ artigo, onClose, aviso }: { artigo: ArtigoApoio | null; onClose: () => void; aviso?: string }) {
+export function ArtigoModal({ artigo, onClose, aviso }: { artigo: ArtigoLeitura | null; onClose: () => void; aviso?: string }) {
   return (
     <Sheet open={artigo !== null} onClose={onClose} title="Artigo" icon="ph:article-bold" size="lg">
       {artigo && <ArtigoConteudo artigo={artigo} aviso={aviso} />}
@@ -18,26 +39,40 @@ export function ArtigoModal({ artigo, onClose, aviso }: { artigo: ArtigoApoio | 
   )
 }
 
-function ArtigoConteudo({ artigo, aviso }: { artigo: ArtigoApoio; aviso?: string }) {
+function ArtigoConteudo({ artigo, aviso }: { artigo: ArtigoLeitura; aviso?: string }) {
+  /* Quando o resumo é a primeira frase do texto, ele não se repete logo
+     abaixo do título. */
+  const primeiro = artigo.corpo[0]
+  const resumoRepete = primeiro?.tipo === 'paragrafo' && primeiro.texto.startsWith(artigo.resumo)
   return (
     <article className="px-5 py-6 lg:px-6">
-      <div
-        className="-mx-5 -mt-6 mb-5 flex aspect-[21/9] items-center justify-center lg:-mx-6"
-        style={{ background: artigo.imagem ? `url(${artigo.imagem}) center / cover` : artigo.capa }}
-      >
-        {!artigo.imagem && <Icon icon="ph:article-medium-bold" width={44} className="text-white/85" aria-hidden />}
-      </div>
+      {(artigo.imagem || artigo.capa) && (
+        <div
+          className="-mx-5 -mt-6 mb-5 flex aspect-[21/9] items-center justify-center lg:-mx-6"
+          style={{ background: artigo.imagem ? `url(${artigo.imagem}) center / cover` : artigo.capa }}
+        >
+          {!artigo.imagem && <Icon icon={artigo.icone ?? 'ph:article-medium-bold'} width={44} className="text-white/85" aria-hidden />}
+        </div>
+      )}
 
-      <Badge tone="neutral">{artigo.categoria}</Badge>
+      {artigo.selo ?? <Badge tone="neutral">{artigo.categoria}</Badge>}
       <h1 className="mt-3 font-heading text-2xl font-semibold leading-tight tracking-[-0.01em] text-ink">
         {artigo.titulo}
       </h1>
-      <p className="mt-2 text-[15px] text-ink-secondary">{artigo.resumo}</p>
+      {!resumoRepete && <p className="mt-2 text-[15px] text-ink-secondary">{artigo.resumo}</p>}
       <p className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
-        <Icon icon="ph:user-bold" width={14} aria-hidden /> {artigo.autor}
-        <span aria-hidden>·</span>
-        <Icon icon="ph:calendar-bold" width={14} aria-hidden /> {artigo.publicadoEm}
-        <span aria-hidden>·</span>
+        {artigo.autor && (
+          <>
+            <Icon icon="ph:user-bold" width={14} aria-hidden /> {artigo.autor}
+            <span aria-hidden>·</span>
+          </>
+        )}
+        {artigo.publicadoEm && (
+          <>
+            <Icon icon="ph:calendar-bold" width={14} aria-hidden /> {artigo.publicadoEm}
+            <span aria-hidden>·</span>
+          </>
+        )}
         <Icon icon="ph:clock-bold" width={14} aria-hidden /> {artigo.tempoLeituraMin} min de leitura
       </p>
 
@@ -67,7 +102,7 @@ function ArtigoBlocoView({ bloco }: { bloco: ArtigoBloco }) {
       return (
         <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-ink marker:text-primary">
           {bloco.itens.map((it, i) => (
-            <li key={i}>{it}</li>
+            <li key={i}><ItemLista texto={it} /></li>
           ))}
         </ul>
       )
@@ -87,6 +122,33 @@ function ArtigoBlocoView({ bloco }: { bloco: ArtigoBloco }) {
           {bloco.legenda && <figcaption className="mt-1.5 text-center text-[12.5px] text-ink-muted">{bloco.legenda}</figcaption>}
         </figure>
       )
+    case 'referencias':
+      return (
+        <section className="mt-2 border-t border-border pt-5">
+          <h2 className="font-heading text-[15px] font-semibold text-ink">{bloco.titulo ?? 'Referências'}</h2>
+          <ol className="mt-3 list-decimal space-y-2.5 pl-5 text-[13px] leading-relaxed text-ink-secondary marker:text-ink-muted">
+            {bloco.itens.map((r, i) => (
+              <li key={i}>
+                {r.texto}
+                {r.url && (
+                  <>
+                    {' '}
+                    <a
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary underline-offset-[3px] hover:underline dark:text-primary-300"
+                    >
+                      Acessar <Icon icon="ph:arrow-square-out-bold" width={12} aria-hidden />
+                      <span className="sr-only">(abre em nova aba)</span>
+                    </a>
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )
     case 'video':
       return (
         <figure>
@@ -102,4 +164,16 @@ function ArtigoBlocoView({ bloco }: { bloco: ArtigoBloco }) {
         </figure>
       )
   }
+}
+
+/** Item de lista no formato "Rótulo: explicação" — o rótulo vai em negrito,
+   como nos materiais da equipe de psicologia. Sem rótulo curto, texto puro. */
+function ItemLista({ texto }: { texto: string }) {
+  const m = /^([^:?]{3,48}):\s+(.+)$/.exec(texto)
+  if (!m) return <>{texto}</>
+  return (
+    <>
+      <strong className="font-semibold">{m[1]}:</strong> {m[2]}
+    </>
+  )
 }

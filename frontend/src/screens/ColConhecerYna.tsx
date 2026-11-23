@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { Button } from '../components/Button'
@@ -8,13 +8,12 @@ import { LogoYna } from '../components/YnaLogo'
 import { Pedra } from '../components/Pedra'
 import { Skeleton } from '../components/Skeleton'
 import { ErrorState } from '../components/ErrorState'
-import { VideoImersivo, capaVideo } from '../components/VideoImersivo'
-import { ArtigoModal } from '../components/ArtigoModal'
+import { ArtigoModal, type ArtigoLeitura } from '../components/ArtigoModal'
 import { useService } from '../hooks/useService'
 import { nr1ColaboradorService } from '../services/nr1'
-import { conteudoService, type ConteudoLandingAba } from '../services/conteudo'
+import { conteudoService } from '../services/conteudo'
 import { interesseService, type InteressePerfil, type InteresseServico } from '../services/interesse'
-import type { ArtigoApoio, PublicoConteudo, VideoApoio } from '../data/conteudoApoioMock'
+import { EDITORIAS, type ArtigoBiblioteca, type EditoriaId } from '../data/artigosBiblioteca'
 
 /* "Conhecer a YNA" — landing pós-avaliação NR-1 (`/conhecer-yna`). Destino
    do convite da tela de sucesso da avaliação (NR1BenConclusao) e do botão
@@ -144,11 +143,11 @@ export function ColConhecerYna() {
 
       <main id="conteudo">
         <Hero empresa={empresa} />
-        <AjudaImediata />
         <QuemEaYna />
         <EmBreve />
         <Conteudos />
         <Interesse empresa={empresaConhecida} />
+        <AjudaImediata />
       </main>
 
       <Rodape empresa={empresa} />
@@ -203,15 +202,6 @@ function Topo({ empresa }: { empresa: string }) {
           ))}
         </nav>
 
-        <a
-          href="#ajuda"
-          onClick={ancora('ajuda')}
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-pill border-[1.5px] border-danger/25 bg-danger-bg px-4 font-heading text-sm font-semibold text-danger-ink transition-transform duration-300 ease-organic hover:-translate-y-0.5"
-        >
-          <Icon icon="ph:lifebuoy-bold" width={16} aria-hidden />
-          <span className="hidden min-[560px]:inline">Precisa de ajuda agora?</span>
-          <span className="min-[560px]:hidden">Ajuda agora</span>
-        </a>
       </div>
     </header>
   )
@@ -233,16 +223,13 @@ function Hero({ empresa }: { empresa: string }) {
           <p className={`${EYEBROW} hidden animate-yna-slide-up text-ink-secondary min-[900px]:block`}>
             Avaliação de saúde no trabalho · {empresa}
           </p>
-          <h1 className="animate-yna-slide-up min-[900px]:mt-[18px] font-heading text-[clamp(46px,7.6vw,92px)] font-extralight leading-[1.04] tracking-[-0.03em] text-ink animate-yna-delay-100">
-            {/* Destaque em "nunca", não em "está só": a promessa da marca é
-                justamente a negação. A quebra fica igual à do protótipo. */}
-            Você <b className={DESTAQUE}>nunca</b>
-            <span className="block">está só.</span>
+          <h1 className="animate-yna-slide-up min-[900px]:mt-[18px] font-heading text-[clamp(42px,6.4vw,80px)] font-extralight leading-[1.04] tracking-[-0.03em] text-ink animate-yna-delay-100">
+            Saúde mental <span className="block">com <b className={DESTAQUE}>olhar Integral</b></span>
           </h1>
           <p className={`${LEAD} mt-[22px] max-w-[540px] animate-yna-slide-up animate-yna-delay-250`}>
             Obrigado por responder. <strong className="font-semibold text-ink">{inicialMaiuscula(empresa)}</strong> trouxe
             a YNA para cuidar da saúde emocional de quem faz o trabalho acontecer. Aqui você conhece a YNA, encontra
-            conteúdos para o dia a dia e sabe onde buscar ajuda, se precisar agora.
+            conteúdos para o dia a dia e tem onde buscar apoio sempre que precisar.
           </p>
           <div className="mt-8 flex animate-yna-slide-up flex-wrap gap-3 animate-yna-delay-400">
             <Button variant="gradient" size="lg" iconRight="ph:arrow-down-bold" onClick={() => irPara('conteudos')}>
@@ -283,83 +270,57 @@ function Hero({ empresa }: { empresa: string }) {
 }
 
 /* ---------- Ajuda imediata ----------
-   Prioridade máxima de visibilidade: sobreposta ao fim do hero, sem
-   revelação por scroll (aparece pronta) e nunca atrás de um clique. */
+   Faixa de uma linha no fim da página, logo acima do rodapé (antes ficava
+   sobreposta ao hero, com atalho no topo). Na cor primária da marca, para
+   se destacar do rodapé escuro. Sem revelação por scroll: aparece pronta. */
 
 function AjudaImediata() {
   return (
-    <section id="ajuda" aria-labelledby="ajuda-t" className="relative z-[2] -mt-12 scroll-mt-[76px]">
-      <div className={WRAP}>
-        <div className="relative grid overflow-hidden rounded-2xl bg-yna-gradient-dark text-white shadow-xl min-[900px]:grid-cols-[1fr_1.5fr]">
-          <div
-            role="img"
-            aria-label="Mãos em concha segurando uma luz quente"
-            className="relative min-h-[220px] bg-cover bg-center"
-            style={{ backgroundImage: 'url(/images/landing/c-ajuda.jpg)' }}
-          >
-            <span
-              aria-hidden
-              className="absolute inset-0 bg-gradient-to-b from-transparent from-40% to-yna-night min-[900px]:bg-gradient-to-r min-[900px]:from-45%"
-            />
-          </div>
-          <div className="relative px-[22px] pb-[30px] pt-7 max-[899px]:-mt-[60px] md:p-11 md:pl-5">
-            <p className={`${EYEBROW} text-white/70`}>Ajuda imediata · 24 horas</p>
-            <h2 id="ajuda-t" className="mt-2.5 font-heading text-[clamp(28px,3.6vw,40px)] font-extralight leading-[1.1] tracking-[-0.03em] text-white">
-              Se está difícil agora, <b className="font-extrabold text-pink">fale com alguém agora.</b>
+    <section id="ajuda" aria-labelledby="ajuda-t" className="scroll-mt-[76px] bg-primary text-white">
+      <div className={`${WRAP} flex flex-col gap-4 py-6 min-[1000px]:flex-row min-[1000px]:items-center min-[1000px]:gap-8`}>
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15 text-yellow">
+            <Icon icon="ph:lifebuoy-bold" width={20} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 id="ajuda-t" className="font-heading text-[17px] font-semibold leading-snug text-white">
+              Se está difícil para você, fale com alguém agora
             </h2>
-            <p className="mt-3 max-w-[560px] text-[15px] text-white/70">
-              Você não precisa esperar nada da YNA nem da empresa para pedir ajuda. Estes serviços são gratuitos e
-              atendem em todo o Brasil.
+            <p className="mt-0.5 text-[13.5px] leading-normal text-white/85">
+              Se precisar de ajuda com urgência, acesse esses serviços gratuitos que atendem em todo o Brasil.
             </p>
-
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <LinhaAjuda
-                tel="188"
-                nome="CVV"
-                cor="text-yellow"
-                texto="Apoio emocional e prevenção do suicídio. Ligação gratuita, sigilosa, 24 horas por dia, todos os dias."
-              />
-              <LinhaAjuda
-                tel="192"
-                nome="SAMU"
-                cor="text-pink"
-                texto="Emergência médica. Quando há risco à vida ou à integridade de alguém, inclusive em crise emocional grave."
-              />
-            </div>
-
-            <div className="mt-[18px] flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-white/60">
-              <span className="inline-flex items-center gap-1.5">
-                <Icon icon="ph:chat-circle-dots-bold" width={15} aria-hidden /> Prefere escrever? Chat do CVV em{' '}
-                <a href="https://cvv.org.br" target="_blank" rel="noopener" className="text-white underline underline-offset-[3px]">
-                  cvv.org.br
-                </a>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Icon icon="ph:first-aid-kit-bold" width={15} aria-hidden /> Perigo imediato: vá ao pronto-socorro ou UPA mais próxima
-              </span>
-            </div>
           </div>
         </div>
+        <ul className="flex flex-wrap gap-2 pl-[54px] min-[1000px]:shrink-0 min-[1000px]:pl-0">
+          <LinhaAjuda href="tel:188" destaque="188" texto="CVV" cor="text-yellow" />
+          <LinhaAjuda href="https://cvv.org.br" texto="Chat do CVV" icone="ph:chat-circle-dots-bold" externo />
+          <LinhaAjuda href="tel:192" destaque="192" texto="SAMU" cor="text-pink-soft" />
+        </ul>
       </div>
     </section>
   )
 }
 
-function LinhaAjuda({ tel, nome, cor, texto }: { tel: string; nome: string; cor: string; texto: string }) {
+function LinhaAjuda({ href, destaque, texto, cor = '', icone, externo = false }: {
+  href: string
+  destaque?: string
+  texto: string
+  cor?: string
+  icone?: string
+  externo?: boolean
+}) {
   return (
-    <a
-      href={`tel:${tel}`}
-      className="flex flex-col gap-2.5 rounded-lg border border-white/[.12] bg-white/[.06] p-5 transition-[background-color,transform] duration-300 ease-organic hover:-translate-y-0.5 hover:bg-white/10"
-    >
-      <span className="flex items-baseline gap-3">
-        <strong className={`font-heading text-[44px] font-bold leading-none tracking-[-0.03em] ${cor}`}>{tel}</strong>
-        <span className="font-heading text-[15px] font-semibold">{nome}</span>
-      </span>
-      <span className="text-[13.5px] leading-[1.55] text-white/70">{texto}</span>
-      <span className={`mt-auto inline-flex items-center gap-2 font-heading text-sm font-semibold ${cor}`}>
-        <Icon icon="ph:phone-call-bold" width={16} aria-hidden /> Ligar para o {tel}
-      </span>
-    </a>
+    <li>
+      <a
+        href={href}
+        {...(externo ? { target: '_blank', rel: 'noopener' } : {})}
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-pill border border-white/30 bg-white/10 px-4 font-heading text-sm font-semibold text-white transition-colors hover:bg-white/20"
+      >
+        {icone && <Icon icon={icone} width={16} aria-hidden />}
+        {destaque && <strong className={`text-[17px] font-bold ${cor}`}>{destaque}</strong>}
+        {texto}
+      </a>
+    </li>
   )
 }
 
@@ -386,12 +347,12 @@ function QuemEaYna() {
           <div className="yna-reveal max-w-[720px]">
             <p className={`${EYEBROW} text-ink-secondary`}>Quem é a YNA</p>
             <h2 id="sobre-t" className={H_SECAO}>
-              Saúde integrativa digital, <b className={DESTAQUE}>com presença.</b>
+              Conectamos conhecimento, pessoas e <b className={DESTAQUE}>caminhos de cuidado.</b>
             </h2>
             <p className={`${LEAD} mt-4`}>
-              A YNA cuida da saúde emocional de pessoas que trabalham. A gente junta escuta profissional, conteúdo de
-              qualidade e acompanhamento contínuo num só lugar, para que pedir ajuda seja simples, e não mais uma
-              tarefa na sua lista.
+              A YNA cuida da saúde mental de pessoas com olhar atento às diferentes dimensões da vida. A gente junta
+              escuta profissional, conteúdo de qualidade e acompanhamento contínuo num só lugar, para que pedir ajuda
+              seja simples, e não mais uma tarefa na sua lista.
             </p>
           </div>
 
@@ -461,7 +422,7 @@ function EmBreve() {
             Apoio profissional, <b className="font-extrabold text-primary">quando você precisar.</b>
           </h2>
           <p className="mt-4 text-[17px] leading-[1.65] text-ink-gradient-body">
-            A YNA está preparando dois serviços para quem trabalha com você. Se quiser ser avisado quando estiverem
+            A YNA está preparando dois serviços especiais para você. Se quiser ser avisado quando estiverem
             disponíveis, deixe seu contato no fim da página.
           </p>
         </div>
@@ -496,7 +457,7 @@ function EmBreve() {
         <ol className="mt-5 grid gap-3 md:grid-cols-3">
           <Passo n={1} titulo="Você demonstra interesse" texto="Leva menos de um minuto, sem compromisso." className="delay-100" />
           <Passo n={2} titulo="A YNA avisa quando abrir" texto="Você recebe o convite direto, no seu contato." className="delay-200" />
-          <Passo n={3} titulo="Você decide se começa" texto="Sem pressa. A escolha é sempre sua." className="delay-300" />
+          <Passo n={3} titulo={<>Você decide <b className="font-bold">quando</b> começar</>} texto="Sem pressa. A escolha é sempre sua." className="delay-300" />
         </ol>
       </div>
     </section>
@@ -534,7 +495,7 @@ function Servico({
   )
 }
 
-function Passo({ n, titulo, texto, className }: { n: number; titulo: string; texto: string; className: string }) {
+function Passo({ n, titulo, texto, className }: { n: number; titulo: ReactNode; texto: string; className: string }) {
   return (
     <li className={`yna-reveal flex items-start gap-3.5 rounded-lg border border-white/85 bg-white/70 p-5 backdrop-blur-[10px] ${className}`}>
       <b className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-primary font-heading text-sm text-white">{n}</b>
@@ -546,58 +507,59 @@ function Passo({ n, titulo, texto, className }: { n: number; titulo: string; tex
   )
 }
 
-/* ---------- Conteúdos ---------- */
+/* ---------- Conteúdos ----------
+   Biblioteca de apoio: só artigos nesta fase, filtrados por editoria em
+   tags (uma de cada vez; "Todos" mostra tudo). Editoria sem artigo não
+   vira tag. Os artigos abrem no `ArtigoModal`. */
 
-const ABAS: { id: PublicoConteudo; label: string; icon: string }[] = [
-  { id: 'colaborador', label: 'Para você', icon: 'ph:user-bold' },
-  { id: 'lideranca', label: 'Para quem lidera', icon: 'ph:users-three-bold' },
-]
+type FiltroEditoria = EditoriaId | 'todos'
 
-const AVISO_VIDEO = 'Prévia. O vídeo completo chega em breve à biblioteca YNA.'
-const AVISO_ARTIGO = 'Prévia. O artigo completo chega em breve à biblioteca YNA.'
+const editoria = (id: EditoriaId) => EDITORIAS.find((e) => e.id === id)!
+const rotuloEditoria = (id: EditoriaId) => editoria(id).label
+
+/** Cor de cada editoria (badge do card), da paleta da marca: índigo,
+   âmbar, verde, azul e rosa. Fundo claro + texto escuro no tema claro e
+   fundo translúcido + texto claro no escuro — contraste ≥ 5,8:1 nos dois. */
+const COR_EDITORIA: Record<EditoriaId, string> = {
+  foco: 'bg-[#EDE8F7] text-[#3B3D8F] dark:bg-[#4749A8]/[.22] dark:text-[#CFCDF5]',
+  cotidiano: 'bg-[#FDEEC8] text-[#7A4A00] dark:bg-[#FBC85E]/[.22] dark:text-[#FBD98F]',
+  trabalho: 'bg-[#DCF0E8] text-[#1D654F] dark:bg-[#4EA88B]/[.22] dark:text-[#9FDCC7]',
+  ciencia: 'bg-[#DDEBF8] text-[#1D5590] dark:bg-[#4A8FD6]/[.22] dark:text-[#AFD0F2]',
+  conexoes: 'bg-[#FBE2EC] text-[#99285A] dark:bg-[#F2A8C5]/[.22] dark:text-[#F6C3D8]',
+}
+
+function BadgeEditoria({ id }: { id: EditoriaId }) {
+  const e = editoria(id)
+  return (
+    <span className={`inline-flex w-fit items-center gap-1.5 rounded-pill px-2.5 py-1 font-heading text-[12px] font-semibold leading-none ${COR_EDITORIA[id]}`}>
+      <Icon icon={e.icone} width={14} aria-hidden />
+      {e.label}
+    </span>
+  )
+}
+
+/** O artigo como o modal o lê: o badge da editoria vai também no detalhe. */
+const paraLeitura = (a: ArtigoBiblioteca): ArtigoLeitura => ({
+  ...a,
+  categoria: rotuloEditoria(a.editoria),
+  selo: <BadgeEditoria id={a.editoria} />,
+})
+
 
 function Conteudos() {
-  const conteudo = useService(() => conteudoService.landing(), [])
-  const [aba, setAba] = useState<PublicoConteudo>('colaborador')
-  const [video, setVideo] = useState<VideoApoio | null>(null)
-  const [artigo, setArtigo] = useState<ArtigoApoio | null>(null)
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const barraRef = useRef<HTMLDivElement>(null)
-  const painelRef = useRef<HTMLDivElement>(null)
-
-  /* Abaixo de 1000px as abas ficam fixas sob o topo enquanto se rola os
-     conteúdos. Trocar de aba lá embaixo leva de volta ao começo do painel,
-     para a pessoa não cair no meio da lista do outro público. */
-  const trocarAba = (id: PublicoConteudo) => {
-    setAba(id)
-    const barra = barraRef.current
-    const painel = painelRef.current
-    if (!barra || !painel || getComputedStyle(barra).position !== 'sticky') return
-    const limite = barra.getBoundingClientRect().bottom
-    const topoPainel = painel.getBoundingClientRect().top
-    if (topoPainel < limite) {
-      window.scrollTo({ top: window.scrollY + topoPainel - limite, behavior: reduzMovimento() ? 'auto' : 'smooth' })
-    }
-  }
-
-  const fecharVideo = useCallback(() => setVideo(null), [])
+  const biblioteca = useService(() => conteudoService.biblioteca(), [])
+  const [filtro, setFiltro] = useState<FiltroEditoria>('todos')
+  const [artigo, setArtigo] = useState<ArtigoLeitura | null>(null)
   const fecharArtigo = useCallback(() => setArtigo(null), [])
 
-  /* Setas ←/→ (e Home/End) trocam de aba e levam o foco junto — padrão
-     WAI-ARIA de abas com ativação automática. */
-  const onKeyDown = (e: React.KeyboardEvent, i: number) => {
-    let n: number | null = null
-    if (e.key === 'ArrowRight') n = (i + 1) % ABAS.length
-    else if (e.key === 'ArrowLeft') n = (i - 1 + ABAS.length) % ABAS.length
-    else if (e.key === 'Home') n = 0
-    else if (e.key === 'End') n = ABAS.length - 1
-    if (n === null) return
-    e.preventDefault()
-    trocarAba(ABAS[n]!.id)
-    tabRefs.current[n]?.focus({ preventScroll: true })
-  }
+  const artigos = useMemo(() => (biblioteca.status === 'success' ? biblioteca.data : []), [biblioteca])
+  const editorias = EDITORIAS.filter((e) => artigos.some((a) => a.editoria === e.id))
+  const visiveis = filtro === 'todos' ? artigos : artigos.filter((a) => a.editoria === filtro)
 
-  const dados: ConteudoLandingAba | undefined = conteudo.status === 'success' ? conteudo.data[aba] : undefined
+  const tags: { id: FiltroEditoria; label: string; icone: string; total: number }[] = [
+    { id: 'todos', label: 'Todos', icone: 'ph:squares-four-bold', total: artigos.length },
+    ...editorias.map((e) => ({ id: e.id, label: e.label, icone: e.icone, total: artigos.filter((a) => a.editoria === e.id).length })),
+  ]
 
   return (
     <section id="conteudos" aria-labelledby="conteudos-t" className={SECAO}>
@@ -607,151 +569,92 @@ function Conteudos() {
           <h2 id="conteudos-t" className={H_SECAO}>
             Para começar <b className={DESTAQUE}>hoje mesmo.</b>
           </h2>
-          <p className={`${LEAD} mt-4`}>Vídeos e textos curtos sobre saúde mental no trabalho. Sem cadastro, sem jargão.</p>
+          <p className={`${LEAD} mt-4`}>Artigos sobre saúde mental e bem-estar. Sem cadastro, sem complicações.</p>
         </div>
 
-        <div
-          ref={barraRef}
-          className="yna-reveal sticky top-[68px] z-30 -mx-5 mt-8 bg-[color:color-mix(in_srgb,var(--page-bg)_88%,transparent)] px-5 py-2.5 backdrop-blur-[14px] md:-mx-8 md:px-8 min-[1000px]:static min-[1000px]:mx-0 min-[1000px]:bg-transparent min-[1000px]:p-0 min-[1000px]:backdrop-blur-none"
-        >
-          <div role="tablist" aria-label="Público dos conteúdos" className="inline-flex max-w-full gap-1 rounded-pill border border-border bg-surface-2 p-[5px]">
-            {ABAS.map((a, i) => {
-              const ativa = a.id === aba
-              return (
-                <button
-                  key={a.id}
-                  ref={(el) => {
-                    tabRefs.current[i] = el
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`aba-${a.id}`}
-                  aria-selected={ativa}
-                  aria-controls="painel-conteudos"
-                  tabIndex={ativa ? 0 : -1}
-                  onClick={() => trocarAba(a.id)}
-                  onKeyDown={(e) => onKeyDown(e, i)}
-                  className={`inline-flex items-center gap-2 whitespace-nowrap rounded-pill px-4 py-2.5 font-heading text-[14.5px] font-semibold transition-colors min-[400px]:px-5 ${
-                    ativa ? 'bg-surface text-primary shadow-sm dark:bg-surface-hover dark:text-primary-300' : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  <Icon icon={a.icon} width={16} aria-hidden /> {a.label}
-                </button>
-              )
-            })}
+        {biblioteca.status === 'error' ? (
+          <div className="mt-8">
+            <ErrorState message={biblioteca.message} onRetry={biblioteca.reload} />
           </div>
-        </div>
+        ) : biblioteca.status !== 'success' ? (
+          <ConteudosCarregando />
+        ) : (
+          <>
+            <div role="group" aria-label="Filtrar artigos por editoria" className="mt-8 flex flex-wrap gap-2">
+              {tags.map((t) => {
+                const ativa = t.id === filtro
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={ativa}
+                    onClick={() => setFiltro(t.id)}
+                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-pill border px-4 font-heading text-[14px] font-semibold transition-colors ${
+                      ativa
+                        ? 'border-primary bg-primary text-white'
+                        : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink'
+                    }`}
+                  >
+                    <Icon icon={t.icone} width={16} aria-hidden />
+                    {t.label}
+                    <span className={`font-mono text-[11.5px] font-medium ${ativa ? 'text-white/80' : 'text-ink-muted'}`}>{t.total}</span>
+                  </button>
+                )
+              })}
+            </div>
 
-        <div ref={painelRef} id="painel-conteudos" role="tabpanel" aria-labelledby={`aba-${aba}`} tabIndex={0} className="rounded-lg">
-          {conteudo.status === 'error' ? (
-            <ErrorState message={conteudo.message} onRetry={conteudo.reload} />
-          ) : !dados ? (
-            <ConteudosCarregando />
-          ) : (
-            <>
-              <p className="mt-[18px] max-w-[640px] text-[15px] text-ink-secondary">{dados.intro}</p>
-              <div className="mt-7 grid gap-7 min-[1000px]:grid-cols-[1.9fr_1fr] min-[1000px]:gap-8">
-                <div className="grid gap-[18px] sm:grid-cols-2">
-                  {dados.videos.map((v, i) => (
-                    <CartaoVideo key={v.id} video={v} destaque={i === 0} onAbrir={() => setVideo(v)} />
-                  ))}
-                </div>
-                <aside className="self-start rounded-xl border border-border bg-surface px-[22px] pb-2.5 pt-[22px] shadow-sm">
-                  <h3 className="flex items-center gap-2 text-[17px] font-semibold text-ink">
-                    <Icon icon="ph:book-open-text-bold" width={18} className="text-primary dark:text-primary-300" aria-hidden /> Para ler com calma
-                  </h3>
-                  <div className="mt-3">
-                    {dados.artigos.map((a) => (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => setArtigo(a)}
-                        className="group flex w-full items-start gap-3.5 border-t border-border py-4 text-left"
-                      >
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] text-white" style={{ background: a.capa }}>
-                          <Icon icon={a.icone ?? 'ph:article-bold'} width={19} aria-hidden />
-                        </span>
-                        <span>
-                          <span className="block font-heading text-[15.5px] font-semibold leading-[1.35] tracking-[-0.005em] text-ink transition-colors group-hover:text-primary dark:group-hover:text-primary-300">
-                            {a.titulo}
-                          </span>
-                          <small className="mt-1 block text-[12.5px] text-ink-muted">
-                            {a.categoria} · {a.tempoLeituraMin} min de leitura
-                          </small>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </aside>
-              </div>
-            </>
-          )}
-        </div>
+            <ul className="mt-7 grid gap-[18px] sm:grid-cols-2 min-[1000px]:grid-cols-3" aria-live="polite">
+              {visiveis.map((a) => (
+                <li key={a.id} className="flex">
+                  <CartaoArtigo artigo={a} onAbrir={() => setArtigo(paraLeitura(a))} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
 
-      <VideoImersivo
-        video={video}
-        videos={dados?.videos ?? []}
-        onClose={fecharVideo}
-        onSelecionar={setVideo}
-        trilha="Conteúdos"
-        aviso={AVISO_VIDEO}
-      />
-      <ArtigoModal artigo={artigo} onClose={fecharArtigo} aviso={AVISO_ARTIGO} />
+      <ArtigoModal artigo={artigo} onClose={fecharArtigo} />
     </section>
   )
 }
 
-function CartaoVideo({ video, destaque, onAbrir }: { video: VideoApoio; destaque: boolean; onAbrir: () => void }) {
+/* Card só de texto (sem imagem): badge da editoria (ícone + cor), título,
+   síntese e tempo de leitura. */
+function CartaoArtigo({ artigo, onAbrir }: { artigo: ArtigoBiblioteca; onAbrir: () => void }) {
   return (
     <button
       type="button"
       onClick={onAbrir}
-      aria-label={`Assistir: ${video.titulo} (${video.duracaoMin} min)`}
-      className={`group relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface p-0 text-left shadow-sm transition-[transform,box-shadow] duration-300 ease-organic hover:-translate-y-1 hover:shadow-lg ${
-        destaque ? 'col-span-full sm:flex-row' : ''
-      }`}
+      aria-label={`${artigo.titulo} · ${rotuloEditoria(artigo.editoria)} · ${artigo.tempoLeituraMin} min de leitura`}
+      className="group flex w-full flex-col rounded-xl border border-border bg-surface px-6 pb-5 pt-6 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-300 ease-organic hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg"
     >
-      <div
-        className={`relative aspect-[16/10] w-full overflow-hidden ${destaque ? 'sm:aspect-auto sm:min-h-[280px] sm:flex-[1.2]' : ''}`}
-        style={{ background: capaVideo(video) }}
-      >
-        <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-transparent from-50% to-yna-night/45" />
-        <span className="absolute left-1/2 top-1/2 z-[1] grid h-[58px] w-[58px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-primary shadow-lg transition-transform duration-300 ease-organic group-hover:scale-110">
-          <Icon icon="ph:play-fill" width={24} aria-hidden />
+      <BadgeEditoria id={artigo.editoria} />
+      <span className="mt-3.5 font-heading text-[19px] font-semibold leading-[1.3] tracking-[-0.01em] text-ink transition-colors group-hover:text-primary dark:group-hover:text-primary-300">
+        {artigo.titulo}
+      </span>
+      <span className="mb-5 mt-2.5 text-[14px] leading-[1.6] text-ink-secondary">{artigo.sintese}</span>
+      <span className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-4">
+        <span className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+          <Icon icon="ph:clock-bold" width={14} aria-hidden /> {artigo.tempoLeituraMin} min de leitura
         </span>
-        <span className="absolute bottom-3 right-3 z-[1] rounded-pill bg-yna-night/60 px-2.5 py-1 font-mono text-[11px] text-white backdrop-blur-[6px]">
-          {video.duracaoMin} min
+        <span className="inline-flex items-center gap-1 font-heading text-[13.5px] font-semibold text-primary dark:text-primary-300">
+          Ler artigo
+          <Icon icon="ph:arrow-right-bold" width={14} className="transition-transform duration-300 ease-organic group-hover:translate-x-0.5" aria-hidden />
         </span>
-      </div>
-      <div className={`flex flex-col gap-2 px-5 pb-[22px] pt-[18px] ${destaque ? 'sm:flex-1 sm:justify-center sm:p-7' : ''}`}>
-        <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-primary dark:text-primary-300">{video.categoria}</span>
-        <span
-          className={`block font-heading text-ink ${
-            destaque
-              ? 'text-[clamp(22px,2.4vw,28px)] font-normal leading-[1.3] tracking-[-0.02em]'
-              : 'text-lg font-semibold leading-[1.3] tracking-[-0.01em]'
-          }`}
-        >
-          {video.titulo}
-        </span>
-        {destaque && <span className="text-sm leading-[1.55] text-ink-secondary">{video.resumo}</span>}
-      </div>
+      </span>
     </button>
   )
 }
 
 function ConteudosCarregando() {
   return (
-    <div className="mt-[18px]" aria-busy="true">
-      <Skeleton className="h-5 w-full max-w-[560px]" />
-      <div className="mt-7 grid gap-7 min-[1000px]:grid-cols-[1.9fr_1fr] min-[1000px]:gap-8">
-        <div className="grid gap-[18px] sm:grid-cols-2">
-          <Skeleton className="col-span-full h-[280px] !rounded-xl" />
-          <Skeleton className="h-[240px] !rounded-xl" />
-          <Skeleton className="h-[240px] !rounded-xl" />
-        </div>
-        <Skeleton className="h-[360px] !rounded-xl" />
+    <div className="mt-8" aria-busy="true">
+      <div className="flex flex-wrap gap-2">
+        {[80, 170, 190, 210].map((w) => <Skeleton key={w} className="h-10 !rounded-pill" style={{ width: w }} />)}
+      </div>
+      <div className="mt-7 grid gap-[18px] sm:grid-cols-2 min-[1000px]:grid-cols-3">
+        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[240px] !rounded-xl" />)}
       </div>
     </div>
   )
@@ -1045,13 +948,13 @@ function Interesse({ empresa }: { empresa: string | null }) {
 
 function Rodape({ empresa }: { empresa: string }) {
   return (
-    <footer className="bg-yna-gradient-dark pb-9 pt-16 text-white/70">
+    <footer className="bg-yna-gradient-dark pb-9 pt-14 text-white/70">
       <div className={WRAP}>
-        <div className="grid gap-9 min-[900px]:grid-cols-[1.2fr_1fr_1fr]">
+        <div className="grid gap-9 min-[900px]:grid-cols-[1.2fr_1fr]">
           <div>
             <LogoYna className="h-[34px] w-24 text-white" role="img" aria-label="YNA" />
             <p className="mt-5 font-heading text-[26px] font-extralight leading-[1.05] tracking-[-0.02em] text-white">
-              you are <b className="bg-yna-gradient bg-clip-text font-bold text-transparent">never alone</b>
+              Saúde mental com <b className="bg-yna-gradient bg-clip-text font-bold text-transparent">olhar Integral</b>
             </p>
             <p className="mt-4 max-w-[340px] text-sm leading-relaxed">
               Cuidado em saúde emocional oferecido por {empresa} em parceria com a YNA.
@@ -1067,22 +970,6 @@ function Rodape({ empresa }: { empresa: string }) {
                   </a>
                 </li>
               ))}
-            </ul>
-          </div>
-          <div>
-            <h4 className="mb-3 text-sm font-semibold text-white">Ajuda imediata, 24h</h4>
-            <ul className="grid gap-2 text-sm">
-              <li>
-                <a href="tel:188" className="text-white/80 hover:text-white hover:underline hover:underline-offset-[3px]">CVV · 188</a>
-              </li>
-              <li>
-                <a href="https://cvv.org.br" target="_blank" rel="noopener" className="text-white/80 hover:text-white hover:underline hover:underline-offset-[3px]">
-                  Chat do CVV · cvv.org.br
-                </a>
-              </li>
-              <li>
-                <a href="tel:192" className="text-white/80 hover:text-white hover:underline hover:underline-offset-[3px]">SAMU · 192</a>
-              </li>
             </ul>
           </div>
         </div>

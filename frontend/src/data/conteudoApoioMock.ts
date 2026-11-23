@@ -86,6 +86,8 @@ export type ArtigoBloco =
   | { tipo: 'citacao'; texto: string; fonte?: string }
   | { tipo: 'imagem'; cor: string; legenda?: string }
   | { tipo: 'video'; titulo?: string; duracao?: string }
+  /** Referências científicas no fim do artigo, com link quando houver. */
+  | { tipo: 'referencias'; titulo?: string; itens: { texto: string; url?: string }[] }
 
 export interface ArtigoApoio {
   id: string

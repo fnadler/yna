@@ -6,6 +6,7 @@ import {
   type VideoApoio,
   type ArtigoApoio,
 } from '../data/conteudoApoioMock'
+import { ARTIGOS_BIBLIOTECA, type ArtigoBiblioteca } from '../data/artigosBiblioteca'
 
 const delay = (ms: number) => new Promise<void>((res) => setTimeout(res, ms))
 const rand = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min
@@ -17,7 +18,17 @@ export interface ConteudoLandingAba {
 }
 
 export const conteudoService = {
-  /** Conteúdos da landing pós-avaliação (`/conhecer-yna`), um bloco por
+  /** Biblioteca de apoio da landing pós-avaliação (`/conhecer-yna`): só
+     artigos nesta fase, na ordem dos materiais. O filtro por editoria é
+     feito na página. */
+  biblioteca: async (): Promise<ArtigoBiblioteca[]> => {
+    await delay(rand(250, 500))
+    return ARTIGOS_BIBLIOTECA
+  },
+
+  /** Fora de uso desde que a landing passou a mostrar só artigos, por
+     editoria (`biblioteca`). Volta quando a landing tiver vídeos.
+     Conteúdos da landing pós-avaliação (`/conhecer-yna`), um bloco por
      público ("Para você" / "Para quem lidera"). O vídeo em destaque vem
      primeiro em cada aba. Rascunho editorial, pendente de curadoria
      clínica (ver `conteudoApoioMock.ts`). */
