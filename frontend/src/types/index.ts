@@ -825,26 +825,43 @@ export interface Professional {
 
 /* Cadastro do profissional — dados dos 5 steps do cadastro, revisados na
    aprovação no Manager. */
-export interface ProFormacao { id: string; nivel: string; curso: string; instituicao: string; inicio: string; fim: string; emAndamento: boolean }
+export interface ProFormacao { id: string; nivel: string; curso: string; instituicao: string; inicio: string; fim: string; emAndamento: boolean; comprovante?: string }
 export interface ProCursoCert { id: string; nome: string; instituicao: string; inicio: string; fim: string; emAndamento: boolean }
 export interface ProIdioma { id: string; idioma: string; nivel: string }
-export interface ProDispCadastro { dias: string[]; horaInicio: string; horaFim: string; plantao: boolean }
+/** Disponibilidade informada no cadastro: dias da semana e os horários de
+   início dos atendimentos (slots de hora em hora), mais o aceite de plantão. */
+export interface ProDispCadastro { atendimento: Record<string, ProDiaDisponibilidade>; plantao: boolean }
 
+/** Cadastro do profissional. A parte de TRIAGEM (enviada para a análise da
+   YNA) vem da criação da conta + wizard; a de CONFIGURAÇÃO (financeiro e
+   perfil público) é preenchida na ativação, depois da aprovação. */
 export interface ProCadastro {
-  // Step 1 — Dados pessoais
-  nomeCompleto: string; cpf: string; email: string; telefone: string; instagram: string
-  // Step 2 — Dados da empresa (PJ)
-  cnpj: string; razaoSocial: string; contratoSocial?: string; banco: string; agencia: string; conta: string; pixChave: string
-  // Step 3 — Perfil profissional (campos definidos pelo tipo de profissional)
+  // Conta (PRO-03)
+  nomeCompleto: string; cpf: string; email: string; telefone: string
+  // Triagem — declarações de requisitos mínimos (intro do cadastro)
+  declaracoes: string[]
+  /** Triagem — identidade, habilitação, experiência e atuação, por id de
+     campo (camposIdentidade, camposHabilitacao, camposGraduacao,
+     camposExperiencia, camposAtuacao). Na ativação, também a apresentação. */
   perfil: Record<string, string | string[]>
-  // Step 4 — Formação
-  formacoes: ProFormacao[]; cursos: ProCursoCert[]; idiomas: ProIdioma[]
-  // Step 5 — Disponibilidade
+  /** Triagem — pós-graduações e especializações, com comprovante. */
+  formacoes: ProFormacao[]
+  // Triagem — empresa. Sem CNPJ, pode ser aprovado, mas só atende com a empresa regularizada.
+  temCnpj: boolean | null; cnpj: string; razaoSocial: string; cartaoCnpj?: string
+  // Triagem — disponibilidade
   disponibilidade: ProDispCadastro
+  // Configuração (ativação) — financeiro
+  contratoSocial?: string; banco: string; agencia: string; conta: string; pixChave: string
+  // Configuração (ativação) — perfil público
+  instagram: string; cursos: ProCursoCert[]; idiomas: ProIdioma[]
 }
 
 /** Campo customizável do cadastro do profissional (formulário flexível). */
-export type MngCampoTipo = 'text' | 'textarea' | 'select' | 'multiselect' | 'number' | 'date'
+export type MngCampoTipo =
+  | 'text' | 'textarea' | 'select' | 'multiselect' | 'number' | 'date'
+  | 'boolean' | 'url' | 'file'
+/** Quem vê o dado preenchido: o beneficiário (perfil público) ou só a YNA. */
+export type MngCampoVisibilidade = 'publico' | 'interno'
 export interface MngCampoCadastro {
   id: string
   label: string
@@ -852,35 +869,107 @@ export interface MngCampoCadastro {
   obrigatorio: boolean
   /** Opções — para select/multiselect. */
   opcoes?: string[]
-  /** Texto de ajuda/placeholder. */
+  /** Texto de apoio, exibido abaixo do rótulo. */
   ajuda?: string
+  /** Exemplo exibido dentro do campo vazio. */
+  placeholder?: string
+  visibilidade: MngCampoVisibilidade
+  /** Vira filtro na lista de profissionais do Manager. */
+  filtroManager?: boolean
+  /** Máximo de opções marcadas (multiselect). */
+  maxSelecao?: number
 }
 
 /** Pergunta da triagem do beneficiário (para indicar o profissional). */
 export type MngTriagemTipo = 'aberta' | 'escala' | 'unica' | 'multipla'
+/** Papel da pergunta no matching: elimina profissionais, ordena por
+   afinidade ou só informa o profissional. */
+export type MngTriagemUso = 'filtro' | 'pontua' | 'informativa'
 export interface MngTriagemPergunta {
   id: string
   pergunta: string
+  /** Texto de apoio exibido ao beneficiário. */
+  ajuda?: string
   tipo: MngTriagemTipo
-  /** Opções — para escolha única/múltipla. */
+  /** Opções — para escolha única/múltipla sem vínculo com campo. */
   opcoes?: string[]
   obrigatoria: boolean
+  uso: MngTriagemUso
+  /** Campo do cadastro comparado com a resposta (filtro/pontua). As opções
+     da pergunta passam a ser as do campo — vocabulário único. */
+  campoId?: string
+  /** Oferece "Sem preferência" ao beneficiário (filtros). */
+  semPreferencia?: boolean
+}
+
+/** Situação do tipo. `arquivado` = "excluído" com vínculos: some das listas,
+   mas os dados e o histórico ficam preservados e dá para restaurar. */
+export type MngTipoStatus = 'rascunho' | 'ativo' | 'inativo' | 'arquivado'
+/** Área da saúde integral em que o tipo aparece (nav Mente / Corpo). */
+export type MngTipoArea = 'mente' | 'corpo'
+
+/** Item do catálogo de graduações do Manager. */
+export interface MngGraduacao { id: string; nome: string }
+
+/** Registro de auditoria das mudanças de situação do tipo. */
+export interface MngTipoEvento {
+  em: string            // ISO
+  acao: 'ativado' | 'inativado' | 'arquivado' | 'restaurado'
+  por: string
+  motivo?: string
+}
+
+/** O que está ligado a um tipo — base das regras de inativação e exclusão. */
+export interface MngTipoVinculos {
+  ativos: number
+  /** Cadastros enviados aguardando a análise da YNA (para análise + em análise). */
+  emAnalise: number
+  /** Reprovados e inativos — sem atuação, mas com cadastro e possível histórico. */
+  outros: number
+  /** Beneficiários em acompanhamento com os profissionais ativos. */
+  beneficiarios: number
+  /** Sessões já marcadas com profissionais do tipo. */
+  sessoesAgendadas: number
+  /** Sessões realizadas (histórico clínico, com guarda obrigatória). */
+  sessoesRealizadas: number
 }
 
 /** Tipo de profissional — define a triagem e os campos do cadastro (§8.5). */
+
 export interface MngTipoProfissional {
   id: string
   nome: string
+  descricao: string
+  area: MngTipoArea
+  status: MngTipoStatus
+  /** Profissões sem conselho de classe (ex.: doula) não exigem registro. */
+  exigeConselho: boolean
   conselho: string      // ex.: CRP, CRN, CREFITO
-  ativo: boolean
-  profissionais: number
-  /** Campos exigidos no cadastro deste tipo. */
+  /** Exemplo do número de registro, mostrado ao profissional. */
+  formatoRegistro?: string
+  /** Duração padrão do atendimento, em minutos. */
+  duracaoMin: number
+  /** Mínimo de horas semanais que o profissional precisa disponibilizar
+     para se habilitar (cada horário da grade de disponibilidade = 1 hora). */
+  horasMinSemana: number
+  /** Ids das graduações que habilitam o profissional neste tipo (catálogo
+     mngGraduacoes). O curso, a instituição, a conclusão e o diploma são
+     obrigatórios para todos os tipos, na etapa Formação. */
+  graduacoesAceitas: string[]
+  /** Ids dos cadastros (em análise) suspensos pela inativação do tipo;
+     voltam para análise quando o tipo é reativado. */
+  cadastrosSuspensos?: string[]
+  /** Auditoria de ativação, inativação, arquivamento e restauração. */
+  historico?: MngTipoEvento[]
+  /** Campos específicos deste tipo (os comuns ficam no cadastro do profissional). */
   campos: MngCampoCadastro[]
   /** Perguntas da triagem dos beneficiários. */
   triagem: MngTriagemPergunta[]
 }
 
-export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'reprovado' | 'inativo'
+/** Ciclo do profissional: para análise → em análise → (requer ajuste) →
+   aprovado (aguardando ativação e, se for o caso, a empresa) → ativo. */
+export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'aprovado' | 'reprovado' | 'inativo'
 export interface MngProfissional {
   id: string
   nome: string
@@ -900,7 +989,50 @@ export interface MngProfissional {
   avaliacao: number        // 0–5
 }
 
+/** Convite enviado pelo Manager para o profissional criar o cadastro.
+   'expirado' é derivado (pendente há mais de CONVITE_VALIDADE_DIAS). */
+export type MngConviteStatus = 'pendente' | 'cadastrado' | 'expirado' | 'cancelado'
+export interface MngConviteProfissional {
+  id: string
+  nome: string
+  email: string
+  tipo: string          // id do tipo (ex.: 'psicologo')
+  tipoLabel: string
+  status: MngConviteStatus
+  /** Data (ISO) do último envio — o reenvio renova a validade. */
+  enviadoEm: string
+  expiraEm: string
+  convidadoPor: string
+  /** Preenchidos quando o profissional cria o cadastro pelo convite. */
+  cadastradoEm?: string
+  profissionalId?: string
+}
+
+/* Análise do cadastro no Manager — verificação manual no MVP (roadmap: PRO-RM-01 a 07). */
+export type MngVerifItem = 'identidade' | 'habilitacao' | 'experiencia' | 'empresa'
+export type MngVerifStatus = 'pendente' | 'verificado' | 'divergente'
+export interface MngVerificacao { status: MngVerifStatus; obs?: string; por?: string; em?: string }
+/** Entrevista obrigatória — agendada fora da plataforma no MVP; aqui só o registro. */
+export interface MngEntrevista {
+  status: 'a-agendar' | 'agendada' | 'realizada'
+  data?: string
+  recomendacao?: 'favoravel' | 'desfavoravel'
+  parecer?: string
+  por?: string
+}
+export interface MngDecisaoCadastro { tipo: 'aprovar' | 'ajuste' | 'reprovar' | 'reabrir'; motivo?: string; por: string; em: string }
+/** Empresa registrada pelo backoffice depois da aprovação (candidato aprovado sem CNPJ). */
+export interface MngEmpresaConfirmada { cnpj: string; razaoSocial: string; cartaoCnpj: string; por: string; em: string }
+export interface MngAnaliseCadastro {
+  itens: Record<MngVerifItem, MngVerificacao>
+  entrevista: MngEntrevista
+  decisoes: MngDecisaoCadastro[]
+  empresaConfirmada?: MngEmpresaConfirmada
+}
+
 export interface MngProfissionalDetalhe extends MngProfissional {
+  /** Checklist de verificação, entrevista e decisões da análise do cadastro. */
+  analise: MngAnaliseCadastro
   crpUf: string
   bio: string
   formacao: string[]

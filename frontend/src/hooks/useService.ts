@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 
-type ServiceState<T> =
+export type ServiceState<T> =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'success'; data: T }

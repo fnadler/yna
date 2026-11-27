@@ -5,23 +5,47 @@ import type { ProCadastro, ProDisponibilidade, ProProfile, ProSession, Prontuari
    Perfil, Agenda e Configurações. */
 
 /** Cadastro completo de exemplo, nos mesmos 5 steps do fluxo do
-   profissional. As chaves de `perfil` (c1–c6) são os campos do tipo
-   "Psicólogo" em `tiposProfissional.ts`. */
+   profissional. As chaves de `perfil` são os campos de
+   `camposPerfil(tipo Psicólogo)` em `tiposProfissional.ts` (comuns + específicos). */
 export const proCadastroDemo: ProCadastro = {
   nomeCompleto: 'Mariana Lopes', cpf: '123.456.789-00', email: 'mariana@ex.com', telefone: '(11) 98812-4431', instagram: '@marilopes.psi',
-  cnpj: '48.902.115/0001-20', razaoSocial: 'ML Psicologia Ltda.', contratoSocial: 'contrato-social.pdf',
+  declaracoes: ['dec-horas', 'dec-ambiente', 'dec-equipamento', 'dec-entrevista'],
+  temCnpj: true, cnpj: '48.902.115/0001-20', razaoSocial: 'ML Psicologia Ltda.', cartaoCnpj: 'cartao-cnpj.pdf', contratoSocial: 'contrato-social.pdf',
   banco: 'Nubank (260)', agencia: '0001', conta: '88213-4', pixChave: 'contato@mlpsicologia.com.br',
   perfil: {
     c1: '06/128443',
     c2: 'SP',
     c3: ['TCC', 'ACT'],
     c4: ['Ansiedade', 'Estresse', 'Transição de carreira'],
+    c7: ['Adultos'],
+    genero: 'Feminino',
     c5: 'Psicóloga clínica com foco em ansiedade e processos de transição de carreira. Abordagem integrativa e baseada em evidências.',
     c6: 'Sessões estruturadas com definição de metas, tarefas entre encontros e revisão contínua do plano terapêutico.',
+    // Identidade (camposIdentidade)
+    'id-nascimento': '1990-04-12',
+    'id-cidade': 'São Paulo',
+    'id-uf': 'SP',
+    'id-documento-tipo': 'CNH',
+    'id-documento': 'cnh-frente.jpg',
+    'id-documento-verso': 'cnh-verso.jpg',
+    'id-selfie': 'selfie.jpg',
+    // Habilitação (camposHabilitacao)
+    'conselho-inscricao': '2016-03-10',
+    'conselho-certidao': 'certidao-regularidade.pdf',
+    // Experiência (camposExperiencia)
+    'exp-anos': '6 a 10 anos',
+    'exp-online': 'Sim',
+    'exp-curriculo': 'curriculo.pdf',
+    // Graduação na área (camposGraduacao)
+    'grad-curso': 'Psicologia',
+    'grad-instituicao': 'Universidade de São Paulo',
+    'grad-conclusao': '2015-12-18',
+    'grad-diploma-tipo': 'Impresso',
+    'grad-diploma': 'diploma-frente.jpg',
+    'grad-diploma-verso': 'diploma-verso.jpg',
   },
   formacoes: [
-    { id: 'f1', nivel: 'Graduação', curso: 'Psicologia', instituicao: 'USP', inicio: '2011-02', fim: '2015-12', emAndamento: false },
-    { id: 'f2', nivel: 'Especialização', curso: 'Terapia Cognitivo-Comportamental', instituicao: 'PUC-SP', inicio: '2016-03', fim: '2018-06', emAndamento: false },
+    { id: 'f2', nivel: 'Especialização', curso: 'Terapia Cognitivo-Comportamental', instituicao: 'PUC-SP', inicio: '2016-03', fim: '2018-06', emAndamento: false, comprovante: 'certificado-tcc.pdf' },
   ],
   cursos: [
     { id: 'c1', nome: 'Terapia do Esquema', instituicao: 'Instituto Beck', inicio: '2020-01', fim: '2021-06', emAndamento: false },
@@ -31,7 +55,18 @@ export const proCadastroDemo: ProCadastro = {
     { id: 'i1', idioma: 'Português', nivel: 'Nativo' },
     { id: 'i2', idioma: 'Inglês', nivel: 'Avançado' },
   ],
-  disponibilidade: { dias: ['Seg', 'Ter', 'Qua', 'Qui'], horaInicio: '09:00', horaFim: '18:00', plantao: true },
+  disponibilidade: {
+    atendimento: {
+      Seg: { active: true, times: ['09:00', '10:00', '11:00', '14:00', '15:00'] },
+      Ter: { active: true, times: ['14:00', '15:00', '16:00', '17:00'] },
+      Qua: { active: true, times: ['09:00', '10:00', '11:00'] },
+      Qui: { active: true, times: ['14:00', '15:00', '16:00', '17:00', '18:00'] },
+      Sex: { active: false, times: [] },
+      Sáb: { active: false, times: [] },
+      Dom: { active: false, times: [] },
+    },
+    plantao: true,
+  },
 }
 
 /* "Hoje" de referência do protótipo (as sessões giram em torno desta data). */
@@ -71,6 +106,8 @@ export const PRO_NIVEIS_FORMACAO = ['Graduação', 'Pós-graduação', 'Especial
 export const PRO_IDIOMAS = ['Português', 'Inglês', 'Espanhol', 'Francês', 'Italiano', 'Alemão', 'Libras']
 export const PRO_NIVEIS_IDIOMA = ['Básico', 'Intermediário', 'Avançado', 'Fluente', 'Nativo']
 export const PRO_DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+/** Horários de início dos atendimentos, de hora em hora (07h às 21h). */
+export const PRO_HORARIOS = Array.from({ length: 15 }, (_, i) => `${String(7 + i).padStart(2, '0')}:00`)
 
 /* Vídeos de onboarding (ativação da conta) — playlist da Academia YNA. */
 export interface ProOnboardingVideo { id: string; titulo: string; duracao: string; descricao: string; cover: 'lavender' | 'pink' | 'yellow' | 'teal' | 'blue' }

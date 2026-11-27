@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom
 import { ThemeProvider } from './contexts/ThemeContext'
 import { AppProvider } from './contexts/AppContext'
 import { AppLayout } from './components/AppLayout'
+import { CardLayout } from './components/CardFlow'
 import { FocusLayout } from './components/FocusLayout'
 import { ProProvider } from './contexts/ProContext'
 import { ProAppLayout } from './components/ProAppLayout'
@@ -203,8 +204,8 @@ export function App() {
               {/* Transição "Conta criada" — full-screen */}
               <Route path="/pro/conta-criada" element={<Pro03bContaCriada />} />
 
-              {/* Cadastro do profissional (intro → etapas) — layout de foco */}
-              <Route element={<FocusLayout bgClass="bg-yna-gradient-soft" exitTo="/pro/home" />}>
+              {/* Cadastro do profissional (intro → etapas) — fluxo em card (mesmo padrão do colaborador) */}
+              <Route element={<CardLayout exitTo="/pro/home" />}>
                 <Route path="/pro/cadastro/intro" element={<ProCad00Intro />} />
                 <Route path="/pro/cadastro/etapas" element={<ProCad01Wizard />} />
               </Route>
@@ -212,8 +213,8 @@ export function App() {
               <Route path="/pro/cadastro/processo" element={<ProCad02Processo />} />
               <Route path="/pro/ativacao" element={<ProAtivacao />} />
 
-              {/* Entrada (convite) e criação da conta — layout de foco */}
-              <Route element={<FocusLayout bgClass="bg-yna-gradient-soft" exitTo="/pro/convite/demo" />}>
+              {/* Entrada (convite) e criação da conta — fluxo em card */}
+              <Route element={<CardLayout />}>
                 <Route path="/pro/convite/invalido" element={<Pro02LinkInvalido />} />
                 <Route path="/pro/convite/:token" element={<Pro01Convite />} />
                 <Route path="/pro/cadastro" element={<Pro03CadastroConta />} />

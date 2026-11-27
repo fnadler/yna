@@ -1,3 +1,4 @@
+import { fotoPerfil, cartaoCnpj, certidaoRegularidade, certificadoCurso, curriculo, diplomaFrente, diplomaVerso, docIdentidadeFrente, docIdentidadeVerso, selfie } from './documentosMock'
 import type {
   MngGestor,
   MngEmpresa,
@@ -9,6 +10,8 @@ import type {
   MngContatoEmpresa,
   MngUsuarioRh,
   MngProfissional,
+  MngConviteProfissional,
+  MngAnaliseCadastro,
   MngProfissionalDetalhe,
 } from '../types'
 import { proCadastroDemo } from './proMock'
@@ -260,13 +263,60 @@ export const mngProfissionais: MngProfissional[] = [
   { id: 'p-6', nome: 'Rafael Dias', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 09/051220', uf: 'PE', email: 'rafael@ex.com', status: 'inativo', initials: 'RD', palette: 'yellow', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 63, qualidadeGeral: 82, avaliacao: 4.5 },
 ]
 
+/* Convites de profissionais enviados pelo Manager. Status gravado é
+   pendente/cadastrado/cancelado; 'expirado' é calculado no serviço. */
+export const mngConvitesProfissional: MngConviteProfissional[] = [
+  { id: 'cv-1', nome: 'Beatriz Nunes', email: 'beatriz@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'cadastrado', enviadoEm: '2026-06-10', expiraEm: '2026-06-17', convidadoPor: 'Adriana Küster', cadastradoEm: '2026-06-12', profissionalId: 'p-3' },
+  { id: 'cv-2', nome: 'Lucas Moreira', email: 'lucas@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'cadastrado', enviadoEm: '2026-06-15', expiraEm: '2026-06-22', convidadoPor: 'Fernanda Rocha', cadastradoEm: '2026-06-18', profissionalId: 'p-8' },
+  { id: 'cv-3', nome: 'Carlos Vidal', email: 'carlos@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'cadastrado', enviadoEm: '2026-06-05', expiraEm: '2026-06-12', convidadoPor: 'Adriana Küster', cadastradoEm: '2026-06-09', profissionalId: 'p-4' },
+  { id: 'cv-4', nome: 'Juliana Castro', email: 'juliana.castro@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-24', expiraEm: '2026-07-01', convidadoPor: 'Adriana Küster' },
+  { id: 'cv-5', nome: 'Pedro Henrique Alves', email: 'pedro.alves@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-22', expiraEm: '2026-06-29', convidadoPor: 'Fernanda Rocha' },
+  { id: 'cv-6', nome: 'Renata Siqueira', email: 'renata.s@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-11', expiraEm: '2026-06-18', convidadoPor: 'Adriana Küster' },
+]
+
+/* Cadastro de exemplo personalizado com os dados do profissional, com
+   documentos ilustrativos (documentosMock) para a conferência no Manager. */
+function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
+  const demo = proCadastroDemo
+  const perfil: Record<string, string | string[]> = { ...demo.perfil, c1: p.conselho.split(' ').slice(1).join(' '), c2: p.uf }
+  const str = (k: string) => String(perfil[k] ?? '')
+  const pessoa = { nome: p.nome, cpf: demo.cpf, nascimento: str('id-nascimento'), paleta: p.palette }
+  const grad = { nome: p.nome, curso: str('grad-curso'), instituicao: str('grad-instituicao'), conclusao: str('grad-conclusao') }
+  const razao = `${p.initials} Psicologia Ltda.`
+  Object.assign(perfil, {
+    genero: ['p-1', 'p-3', 'p-5'].includes(p.id) ? 'Feminino' : 'Masculino',
+    'id-documento-tipo': 'CNH',
+    'id-documento': docIdentidadeFrente('CNH', pessoa),
+    'id-documento-verso': docIdentidadeVerso('CNH', pessoa),
+    // Beatriz: selfie de outra pessoa — caso para testar a divergência.
+    'id-selfie': selfie(p.id === 'p-3' ? 'pink' : p.palette),
+    'foto-perfil': p.fotoUrl ?? fotoPerfil(p.palette),
+    'conselho-certidao': certidaoRegularidade({ nome: p.nome, registro: str('c1'), uf: p.uf, conselho: 'CRP', inscricao: str('conselho-inscricao') }),
+    'grad-diploma-tipo': 'Impresso',
+    'grad-diploma': diplomaFrente(grad),
+    'grad-diploma-verso': diplomaVerso(grad),
+    'exp-curriculo': curriculo({ nome: p.nome, curso: grad.curso, instituicao: grad.instituicao }),
+  })
+  const semCnpj = p.id === 'p-8' // Lucas ainda não tem CNPJ — caso "aprovado, aguardando empresa".
+  return {
+    ...demo, nomeCompleto: p.nome, email: p.email, perfil,
+    formacoes: demo.formacoes.map((f) => ({ ...f, comprovante: f.emAndamento ? undefined : certificadoCurso({ nome: p.nome, curso: f.curso, instituicao: f.instituicao, fim: f.fim }) })),
+    ...(semCnpj
+      ? { temCnpj: false, cnpj: '', razaoSocial: '', cartaoCnpj: undefined }
+      : { razaoSocial: razao, cartaoCnpj: cartaoCnpj({ cnpj: demo.cnpj, razao, nome: p.nome }) }),
+  }
+}
+
+// Foto de perfil enviada no cadastro — aparece na lista, no detalhe e na conferência.
+// Exemplos: retratos do Unsplash (licença livre), em public/images/profissionais.
+for (const p of mngProfissionais) p.fotoUrl ??= `/images/profissionais/${p.id}.jpg`
+
 const detalheBase = (p: MngProfissional): MngProfissionalDetalhe => ({
-  ...p, crpUf: p.uf,
+  ...p, crpUf: p.uf, analise: analiseDe(p.id),
   bio: 'Psicóloga clínica com foco em ansiedade e processos de transição de carreira. Abordagem integrativa.',
   formacao: ['Graduação em Psicologia — USP', 'Especialização em TCC — PUC'],
   cnpj: '48.902.115/0001-20', banco: 'Nubank · Ag. 0001 · CC 88213-4',
-  // Cadastro completo (mesmos 5 steps do fluxo do profissional), personalizado com os dados do profissional.
-  cadastro: { ...proCadastroDemo, nomeCompleto: p.nome, email: p.email },
+  cadastro: cadastroDe(p),
   qualidade: [
     { criterio: 'Assiduidade', score: 96 }, { criterio: 'Pontualidade', score: 88 },
     { criterio: 'Volume de atendimentos', score: 92 }, { criterio: 'Disponibilidade aberta', score: 74 },
@@ -278,5 +328,38 @@ export const mngProfissionalDetalhe = (id: string): MngProfissionalDetalhe | und
 }
 
 export const PROF_STATUS_LABEL: Record<MngProfissional['status'], string> = {
-  ativo: 'Ativo', 'para-analise': 'Para análise', 'em-analise': 'Em análise', reprovado: 'Reprovado', inativo: 'Inativo',
+  ativo: 'Ativo', 'para-analise': 'Para análise', 'em-analise': 'Em análise', 'requer-ajuste': 'Requer ajuste',
+  aprovado: 'Aprovado', reprovado: 'Reprovado', inativo: 'Inativo',
 }
+
+export const PROF_STATUS_TONE: Record<MngProfissional['status'], 'success' | 'primary' | 'warning' | 'danger' | 'neutral'> = {
+  ativo: 'success', 'para-analise': 'primary', 'em-analise': 'warning', 'requer-ajuste': 'warning',
+  aprovado: 'primary', reprovado: 'danger', inativo: 'neutral',
+}
+
+/** Análises dos cadastros (persistem entre leituras do detalhe no protótipo). */
+const analiseVazia = (): MngAnaliseCadastro => ({
+  itens: { identidade: { status: 'pendente' }, habilitacao: { status: 'pendente' }, experiencia: { status: 'pendente' }, empresa: { status: 'pendente' } },
+  entrevista: { status: 'a-agendar' },
+  decisoes: [],
+})
+export const mngAnalises: Record<string, MngAnaliseCadastro> = {
+  // Carlos (em análise): identidade e habilitação conferidas, entrevista marcada.
+  'p-4': {
+    itens: {
+      identidade: { status: 'verificado', por: 'Adriana Küster', em: '2026-06-24' },
+      habilitacao: { status: 'verificado', por: 'Adriana Küster', em: '2026-06-24', obs: 'Registro ativo no Cadastro Nacional do CFP desde 03/2016.' },
+      experiencia: { status: 'pendente' },
+      empresa: { status: 'pendente' },
+    },
+    entrevista: { status: 'agendada', data: '2026-06-29', por: 'Adriana Küster' },
+    decisoes: [],
+  },
+  // Tiago (reprovado).
+  'p-7': {
+    ...analiseVazia(),
+    itens: { ...analiseVazia().itens, habilitacao: { status: 'divergente', obs: 'Registro consta como cancelado no CRP 04.', por: 'Fernanda Rocha', em: '2026-06-18' } },
+    decisoes: [{ tipo: 'reprovar', motivo: 'Registro no CRP cancelado — não atende ao requisito de habilitação.', por: 'Fernanda Rocha', em: '2026-06-18' }],
+  },
+}
+export const analiseDe = (id: string): MngAnaliseCadastro => (mngAnalises[id] ??= analiseVazia())

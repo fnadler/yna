@@ -28,7 +28,13 @@ export function ProProvider({ children }: { children: ReactNode }) {
   const updateProfile = (patch: Partial<ProProfile>) => setProfileState((prev) => ({ ...prev, ...patch }))
   const strength = useMemo(() => computeProfileStrength(profile), [profile])
   const [disponibilidade, setDisponibilidade] = useState<ProDisponibilidade>(disponibilidadeInicial)
-  const [cadastro, setCadastro] = useState<ProCadastro>(proCadastroDemo)
+  const [cadastro, setCadastro] = useState<ProCadastro>(() => {
+    // Declarações, documento, selfie e diploma começam vazios: são as etapas
+    // que o protótipo precisa mostrar (câmera/upload). O resto vem preenchido.
+    const capturas = ['id-documento-tipo', 'id-documento', 'id-documento-verso', 'id-selfie', 'grad-diploma-tipo', 'grad-diploma', 'grad-diploma-verso']
+    const perfil = Object.fromEntries(Object.entries(proCadastroDemo.perfil).filter(([k]) => !capturas.includes(k)))
+    return { ...proCadastroDemo, declaracoes: [], perfil }
+  }) // declarações começam desmarcadas (intro do cadastro)
   const updateCadastro = (patch: Partial<ProCadastro>) => setCadastro((prev) => ({ ...prev, ...patch }))
 
   return (

@@ -1,13 +1,11 @@
 import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
-import { LogoYna } from '../../components/YnaLogo'
+import { FlowCard } from '../../components/CardFlow'
 
 export function Pro02LinkInvalido() {
   return (
-    <section className="px-5 lg:px-0 pt-10 lg:pt-16 pb-10">
-      <LogoYna className="h-7 text-primary dark:text-lavender" />
-
-      <div className="mt-8 animate-yna-slide-up">
+    <FlowCard>
+      <div>
         <span className="flex h-12 w-12 items-center justify-center rounded-pill bg-warning-bg text-warning-ink">
           <Icon icon="ph:link-break-bold" width={24} aria-hidden />
         </span>
@@ -33,6 +31,6 @@ export function Pro02LinkInvalido() {
           </Button>
         </div>
       </div>
-    </section>
+    </FlowCard>
   )
 }

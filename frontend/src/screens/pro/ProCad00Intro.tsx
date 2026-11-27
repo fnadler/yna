@@ -2,47 +2,41 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
+import { FlowCabecalho, FlowCard, FlowNav } from '../../components/CardFlow'
+import { usePro } from '../../contexts/ProContext'
+import { declaracoesCadastro, tipoProfissionalAtivo } from '../../data/tiposProfissional'
 
-/* PRO-CAD-00 — Introdução do cadastro do perfil. Explica o que será preciso
-   informar (inclui ter uma empresa/CNPJ) e as etapas. Quem não tem empresa
-   recebe ajuda para abrir uma. Mesmo layout de foco do onboarding. */
+/* PRO-CAD-00 — Introdução do cadastro (triagem). Explica o que ter em mãos,
+   as etapas e o que vem depois (análise + entrevista + ativação). O
+   candidato confirma os requisitos mínimos (declarações) antes de começar.
+   Quem não tem empresa pode seguir e abrir o CNPJ com o parceiro. */
+const tipo = tipoProfissionalAtivo
 const PRECISA = [
-  { icon: 'ph:buildings-bold', txt: 'CNPJ da sua empresa + contrato social (para emitir nota fiscal)' },
-  { icon: 'ph:bank-bold', txt: 'Dados bancários (banco, agência, conta, chave PIX)' },
-  { icon: 'ph:graduation-cap-bold', txt: 'Formação, cursos e certificados' },
-  { icon: 'ph:calendar-bold', txt: 'Sua disponibilidade de dias e horários' },
+  { icon: 'ph:identification-card-bold', txt: 'Documento com foto (RG ou CNH)' },
+  { icon: 'ph:device-mobile-camera-bold', txt: 'Um celular com câmera, para a selfie e as fotos dos documentos' },
+  ...(tipo.exigeConselho ? [{ icon: 'ph:seal-check-bold', txt: `Registro no ${tipo.conselho} e certidão de regularidade` }] : []),
+  { icon: 'ph:graduation-cap-bold', txt: 'Diploma (impresso ou digital), currículo e certificados' },
+  { icon: 'ph:buildings-bold', txt: 'CNPJ e cartão CNPJ, se já tiver empresa' },
 ]
-const ETAPAS = ['Dados da empresa', 'Perfil profissional', 'Formação', 'Disponibilidade']
 
 export function ProCad00Intro() {
   const navigate = useNavigate()
+  const { cadastro, updateCadastro } = usePro()
   const [ajuda, setAjuda] = useState(false)
+  const declaracoes = declaracoesCadastro(tipo)
+  const marcadas = cadastro.declaracoes
+  const toggle = (id: string) => updateCadastro({ declaracoes: marcadas.includes(id) ? marcadas.filter((x) => x !== id) : [...marcadas, id] })
+  const podeComecar = declaracoes.every((d) => marcadas.includes(d.id))
 
   return (
-    <>
-      {/* Header mobile: voltar */}
-      <header className="flex lg:hidden items-center gap-3 px-5 pb-2 pt-8">
-        <button
-          onClick={() => navigate('/pro/conta-criada')}
-          aria-label="Voltar"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-pill border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover"
-        >
-          <Icon icon="ph:arrow-left-bold" width={18} aria-hidden />
-        </button>
-      </header>
+    <FlowCard>
+      <FlowCabecalho
+        rotulo="Cadastro do profissional"
+        titulo="Vamos começar o seu cadastro"
+        desc="Primeiro, a YNA precisa conhecer você e conferir a sua habilitação. São 9 etapas curtas, cerca de 15 minutos. Tenha em mãos:"
+      />
 
-      <main className="flex-1 px-5 pt-6 pb-8 lg:pt-10 lg:pb-28 animate-yna-slide-up">
-        <div>
-          <p className="mb-1 text-sm font-medium text-primary dark:text-primary-300">Cadastro do perfil</p>
-          <h1 className="mt-1 text-[24px] lg:text-[40px] font-extralight leading-[1.15] lg:leading-[1.05] tracking-[-0.02em] text-ink">
-            <span className="font-extrabold bg-yna-gradient-button bg-clip-text text-transparent">Vamos</span>{' '}montar o seu perfil
-          </h1>
-          <p className="mt-2 text-sm lg:text-[17px] leading-relaxed text-ink-secondary lg:max-w-[600px]">
-            Para atender na YNA você precisa de uma <strong className="text-ink">empresa (PJ)</strong> para emitir nota fiscal. Tenha em mãos:
-          </p>
-        </div>
-
-        <ul className="mt-5 flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-2.5">
           {PRECISA.map((p) => (
             <li key={p.txt} className="flex items-start gap-2.5 text-[13.5px] text-ink">
               <Icon icon={p.icon} width={18} className="mt-0.5 shrink-0 text-primary dark:text-primary-300" aria-hidden />
@@ -59,41 +53,31 @@ export function ProCad00Intro() {
           </button>
           {ajuda && (
             <div className="mt-3 border-t border-border pt-3 text-[13px] leading-relaxed text-ink-secondary">
-              <p>Abrir um CNPJ é rápido e, na maioria dos casos, sem custo (MEI ou Simples Nacional). A YNA tem um parceiro contábil que ajuda você a formalizar em poucos dias.</p>
+              <p>Você pode fazer o cadastro e ser aprovado mesmo sem CNPJ. Para começar a atender, a empresa precisa estar aberta. A YNA tem um parceiro contábil que ajuda você a formalizar em poucos dias.</p>
               <Button variant="secondary" size="sm" className="mt-3" iconLeft="ph:handshake-bold" onClick={() => { /* parceiro contábil (simulado) */ }}>Falar com o parceiro contábil</Button>
             </div>
           )}
         </div>
 
-        {/* Etapas */}
-        <div className="mt-6">
-          <p className="mb-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-ink-muted">Etapas do cadastro</p>
-          <ol className="flex flex-col gap-1.5">
-            {ETAPAS.map((e, i) => (
-              <li key={e} className="flex items-center gap-2.5 text-[13.5px] text-ink">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-50 font-mono text-[11px] font-bold text-primary dark:text-primary-300">{i + 1}</span>
-                {e}
-              </li>
-            ))}
-          </ol>
-        </div>
-      </main>
-
-      {/* Footer mobile */}
-      <footer className="px-5 pb-8 lg:hidden">
-        <Button size="lg" fullWidth iconRight="ph:arrow-right-bold" onClick={() => navigate('/pro/cadastro/etapas')}>Começar cadastro</Button>
-      </footer>
-
-      {/* Barra inferior desktop */}
-      <div className="hidden lg:flex fixed bottom-0 left-0 right-0 z-20 h-[72px] items-center border-t border-border bg-surface/90 px-10 backdrop-blur-sm">
-        <div className="flex-1">
-          <button onClick={() => navigate('/pro/conta-criada')} className="flex items-center gap-2 font-heading text-sm font-medium text-ink-secondary transition-colors hover:text-ink">
-            <Icon icon="ph:arrow-left-bold" width={16} aria-hidden />
-            Voltar
-          </button>
-        </div>
-        <Button iconRight="ph:arrow-right-bold" onClick={() => navigate('/pro/cadastro/etapas')}>Começar cadastro</Button>
-      </div>
-    </>
+        {/* Requisitos mínimos */}
+        <fieldset className="mt-6 rounded-lg border border-border bg-surface p-4">
+          <legend className="px-1 text-[13.5px] font-semibold text-ink">Antes de começar, confirme</legend>
+          <div className="mt-1 flex flex-col gap-2">
+            {declaracoes.map((d) => {
+              const on = marcadas.includes(d.id)
+              return (
+                <button key={d.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(d.id)} className="flex items-start gap-3 rounded-lg px-1 py-1 text-left">
+                  <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border-[1.5px] transition-colors ${on ? 'border-primary bg-primary text-white' : 'border-border-strong bg-surface'}`}>
+                    {on && <Icon icon="ph:check-bold" width={12} aria-hidden />}
+                  </span>
+                  <span className="text-[13.5px] leading-snug text-ink">{d.texto}</span>
+                </button>
+              )
+            })}
+          </div>
+          {!podeComecar && <p className="mt-2 text-[12px] text-ink-muted">Esses são os requisitos mínimos para atender na YNA.</p>}
+        </fieldset>
+      <FlowNav onAnterior={() => navigate('/pro/conta-criada')} onProximo={() => navigate('/pro/cadastro/etapas')} proximo="Começar cadastro" desabilitado={!podeComecar} />
+    </FlowCard>
   )
 }

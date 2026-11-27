@@ -1,45 +1,213 @@
-import type { MngTipoProfissional } from '../types'
+import type { MngCampoCadastro, MngGraduacao, MngTipoProfissional } from '../types'
 
 /* Tipos de profissional (§8.5) — módulo neutro, compartilhado pelo Manager
    (CMS), pelo cadastro do profissional e pela triagem do beneficiário, sem
    dependência circular entre os mocks. A lista é mutável (upsert no serviço). */
 export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO']
 
+export const GENEROS = ['Feminino', 'Masculino', 'Não binário']
+
+/** Catálogo gerenciável de graduações (Manager). Os tipos guardam o id, então
+   renomear vale para todos os tipos de uma vez. Lista mutável (o serviço
+   insere, renomeia e exclui). */
+export const mngGraduacoes: MngGraduacao[] = [
+  'Psicologia', 'Medicina', 'Nutrição', 'Fisioterapia', 'Educação Física (bacharelado)', 'Fonoaudiologia',
+  'Terapia Ocupacional', 'Enfermagem', 'Farmácia', 'Biomedicina', 'Odontologia', 'Serviço Social',
+].map((nome) => ({ id: slugGraduacao(nome), nome }))
+
+export function slugGraduacao(nome: string) {
+  return nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+}
+
+/** Nomes das graduações a partir dos ids (ignora ids que saíram do catálogo). */
+export const nomesGraduacoes = (ids: string[]): string[] =>
+  ids.map((id) => mngGraduacoes.find((g) => g.id === id)?.nome).filter((n): n is string => !!n)
+
+/** Graduação habilitante — obrigatória para todos os tipos, na etapa
+   Formação. Só os cursos aceitos pelo tipo aparecem para o profissional; o
+   diploma é conferido pela YNA na análise do cadastro. */
+export const camposGraduacao = (tipo: Pick<MngTipoProfissional, 'graduacoesAceitas'>): MngCampoCadastro[] => [
+  { id: 'grad-curso', label: 'Curso de graduação', tipo: 'select', obrigatorio: true, visibilidade: 'publico', opcoes: nomesGraduacoes(tipo.graduacoesAceitas), ajuda: 'A graduação que habilita você a atuar nesta área.' },
+  { id: 'grad-instituicao', label: 'Instituição de ensino', tipo: 'text', obrigatorio: true, visibilidade: 'publico', placeholder: 'Ex.: Universidade de São Paulo' },
+  { id: 'grad-conclusao', label: 'Data de conclusão', tipo: 'date', obrigatorio: true, visibilidade: 'interno', ajuda: 'A data de colação de grau, como consta no diploma.' },
+  { id: 'grad-diploma', label: 'Diploma', tipo: 'file', obrigatorio: true, visibilidade: 'interno', ajuda: 'Frente e verso, em PDF ou imagem. A YNA confere antes de aprovar o cadastro.' },
+]
+
+/** Campos comuns a todos os tipos no passo "Perfil profissional". Não são
+   editáveis no tipo — pertencem ao cadastro do profissional. O registro no
+   conselho só entra quando o tipo exige conselho. Os ids c1/c2/c5/c6 são
+   mantidos para compatibilidade com os cadastros existentes. */
+type TipoConselho = Pick<MngTipoProfissional, 'exigeConselho' | 'conselho' | 'formatoRegistro'>
+
+/** Registro no conselho de classe (número + UF) — só quando o tipo exige. */
+export function camposRegistro(tipo: TipoConselho): MngCampoCadastro[] {
+  if (!tipo.exigeConselho) return []
+  const sigla = tipo.conselho || 'conselho'
+  return [
+    { id: 'c1', label: `Número do ${sigla}`, tipo: 'text', obrigatorio: true, visibilidade: 'publico', placeholder: tipo.formatoRegistro ? `Ex.: ${tipo.formatoRegistro}` : undefined },
+    { id: 'c2', label: `UF do ${sigla}`, tipo: 'select', obrigatorio: true, visibilidade: 'publico', opcoes: UFS },
+  ]
+}
+
+export function camposComuns(tipo: TipoConselho): MngCampoCadastro[] {
+  return [
+    ...camposRegistro(tipo),
+    { id: 'genero', label: 'Gênero', tipo: 'select', obrigatorio: true, visibilidade: 'publico', opcoes: GENEROS, ajuda: 'Usado quando o beneficiário tem preferência de gênero do profissional.' },
+    { id: 'c5', label: 'Apresentação pessoal', tipo: 'textarea', obrigatorio: true, visibilidade: 'publico', ajuda: 'Fale um pouco sobre você para os beneficiários.' },
+    { id: 'c6', label: 'Como você trabalha', tipo: 'textarea', obrigatorio: true, visibilidade: 'publico', ajuda: 'Como são os seus atendimentos e a sua abordagem.' },
+  ]
+}
+
+/* ── Cadastro como triagem (fase 2) ──
+   O cadastro coleta só o que a YNA precisa para aprovar ou não o candidato.
+   Todos estes valores ficam em `cadastro.perfil` (mesmo mapa id → valor dos
+   campos do tipo) e são verificados manualmente no Manager no MVP. */
+
+/** Dados pessoais (1ª etapa do cadastro). O gênero também é usado no
+   matching (preferência de gênero do beneficiário); a cidade e o estado,
+   na indicação por localização. */
+export const camposConta = (tipo: TipoConselho): MngCampoCadastro[] => [
+  { id: 'id-nascimento', label: 'Data de nascimento', tipo: 'date', obrigatorio: true, visibilidade: 'interno' },
+  ...camposComuns(tipo).filter((c) => c.id === 'genero'),
+  { id: 'id-cidade', label: 'Cidade onde você mora', tipo: 'text', obrigatorio: true, visibilidade: 'interno', placeholder: 'Ex.: Campinas' },
+  { id: 'id-uf', label: 'Estado', tipo: 'select', obrigatorio: true, visibilidade: 'interno', opcoes: UFS },
+]
+/** Dados pessoais na análise do Manager (os mesmos da criação da conta). */
+export const camposIdentidade = camposConta
+
+export const TIPOS_DOCUMENTO = ['RG', 'CNH', 'CNH digital'] as const
+export const TIPOS_DIPLOMA = ['Impresso', 'Digital'] as const
+/** Documento físico (RG/CNH) pede frente e verso; a CNH digital é um PDF só. */
+export const documentoTemVerso = (tipoDoc: unknown) => tipoDoc === 'RG' || tipoDoc === 'CNH'
+export const diplomaTemVerso = (tipoDip: unknown) => tipoDip === 'Impresso'
+
+/** Documento com foto e selfie ao vivo — etapas próprias do cadastro, para
+   conferência manual pela YNA (roadmap: verificação automática, PRO-RM-01). */
+export const camposDocumentoIdentidade = (): MngCampoCadastro[] => [
+  { id: 'id-documento-tipo', label: 'Tipo de documento', tipo: 'select', obrigatorio: true, visibilidade: 'interno', opcoes: [...TIPOS_DOCUMENTO] },
+  { id: 'id-documento', label: 'Documento · frente', tipo: 'file', obrigatorio: true, visibilidade: 'interno' },
+  { id: 'id-documento-verso', label: 'Documento · verso', tipo: 'file', obrigatorio: false, visibilidade: 'interno' },
+  { id: 'id-selfie', label: 'Selfie', tipo: 'file', obrigatorio: true, visibilidade: 'interno' },
+  { id: 'foto-perfil', label: 'Foto de perfil', tipo: 'file', obrigatorio: true, visibilidade: 'publico' },
+]
+/** Complemento do diploma (o arquivo principal é `grad-diploma`, em camposGraduacao). */
+export const camposDiplomaExtra = (): MngCampoCadastro[] => [
+  { id: 'grad-diploma-tipo', label: 'Formato do diploma', tipo: 'select', obrigatorio: true, visibilidade: 'interno', opcoes: [...TIPOS_DIPLOMA] },
+  { id: 'grad-diploma-verso', label: 'Diploma · verso', tipo: 'file', obrigatorio: false, visibilidade: 'interno' },
+]
+
+/** Registro no conselho + data de inscrição e certidão de regularidade. */
+export const camposHabilitacao = (tipo: TipoConselho): MngCampoCadastro[] => tipo.exigeConselho
+  ? [
+      ...camposRegistro(tipo),
+      { id: 'conselho-inscricao', label: `Data de inscrição no ${tipo.conselho || 'conselho'}`, tipo: 'date', obrigatorio: true, visibilidade: 'interno' },
+      { id: 'conselho-certidao', label: 'Certidão de regularidade', tipo: 'file', obrigatorio: true, visibilidade: 'interno', ajuda: `Emitida no site do ${tipo.conselho || 'conselho'} nos últimos 30 dias.` },
+    ]
+  : []
+
+export const FAIXAS_EXPERIENCIA = ['Menos de 1 ano', '1 a 2 anos', '3 a 5 anos', '6 a 10 anos', 'Mais de 10 anos']
+
+/** Experiência clínica — tempo de atuação, atendimento online e currículo. */
+export const camposExperiencia = (): MngCampoCadastro[] => [
+  { id: 'exp-anos', label: 'Tempo de experiência em atendimento', tipo: 'select', obrigatorio: true, visibilidade: 'interno', opcoes: FAIXAS_EXPERIENCIA, ajuda: 'Conte só o tempo atendendo, não o tempo desde a formatura.' },
+  { id: 'exp-online', label: 'Você já atende online?', tipo: 'boolean', obrigatorio: true, visibilidade: 'interno' },
+  { id: 'exp-curriculo', label: 'Currículo', tipo: 'file', obrigatorio: true, visibilidade: 'interno', ajuda: 'Com a sua experiência profissional, em PDF.' },
+]
+
+/** Atuação — o que a YNA precisa para avaliar o encaixe com a demanda:
+   os campos específicos do tipo (o gênero fica nos dados pessoais). */
+export const camposAtuacao = (tipo: MngTipoProfissional): MngCampoCadastro[] => tipo.campos
+
+/** Apresentação para o perfil público — preenchida na ativação, depois da aprovação. */
+export const camposApresentacao = (tipo: MngTipoProfissional): MngCampoCadastro[] =>
+  camposComuns(tipo).filter((c) => c.id === 'c5' || c.id === 'c6')
+
+/** Declarações obrigatórias antes de começar o cadastro (requisitos mínimos). */
+export const declaracoesCadastro = (tipo: Pick<MngTipoProfissional, 'horasMinSemana'>) => [
+  { id: 'dec-horas', texto: `Posso oferecer ao menos ${tipo.horasMinSemana} horas por semana para atendimentos na YNA.` },
+  { id: 'dec-ambiente', texto: 'Tenho um local reservado e silencioso para atender com sigilo.' },
+  { id: 'dec-equipamento', texto: 'Tenho internet estável e computador ou celular com câmera e microfone.' },
+  { id: 'dec-entrevista', texto: 'Estou de acordo em fazer uma entrevista com a equipe da YNA.' },
+]
+
+/** Campos do passo "Perfil profissional": comuns + específicos do tipo. */
+export const camposPerfil = (tipo: MngTipoProfissional): MngCampoCadastro[] => [...camposComuns(tipo), ...tipo.campos]
+
+const AREAS_PSI = ['Ansiedade', 'Depressão', 'Estresse', 'Burnout', 'Luto', 'Relacionamentos', 'Transição de carreira', 'Autoestima', 'TDAH', 'Autoconhecimento']
+const PUBLICO = ['Crianças', 'Adolescentes', 'Adultos', 'Idosos', 'Casais']
+
 export const mngTiposProfissional: MngTipoProfissional[] = [
   {
-    id: 'psicologo', nome: 'Psicólogo', conselho: 'CRP', ativo: true, profissionais: 8,
+    id: 'psicologo', nome: 'Psicólogo', area: 'mente', status: 'ativo',
+    descricao: 'Psicoterapia online para questões emocionais, de relacionamento e de trabalho.',
+    exigeConselho: true, conselho: 'CRP', formatoRegistro: '06/123456', duracaoMin: 50, horasMinSemana: 10,
+    graduacoesAceitas: ['psicologia'],
     campos: [
-      { id: 'c1', label: 'Número do CRP', tipo: 'text', obrigatorio: true, ajuda: 'Ex.: 06/123456' },
-      { id: 'c2', label: 'UF do CRP', tipo: 'select', obrigatorio: true, opcoes: UFS },
-      { id: 'c3', label: 'Linhas teóricas', tipo: 'multiselect', obrigatorio: true, opcoes: ['TCC', 'ACT', 'Psicanálise', 'Gestalt', 'Sistêmica', 'Integrativa', 'Humanista', 'Comportamental', 'Junguiana'] },
-      { id: 'c4', label: 'Áreas de atuação', tipo: 'multiselect', obrigatorio: true, opcoes: ['Ansiedade', 'Depressão', 'Estresse', 'Luto', 'Relacionamentos', 'Transição de carreira', 'Autoestima', 'Burnout', 'TDAH'] },
-      { id: 'c5', label: 'Apresentação pessoal', tipo: 'textarea', obrigatorio: true, ajuda: 'Fale um pouco sobre você para os beneficiários.' },
-      { id: 'c6', label: 'Como você trabalha', tipo: 'textarea', obrigatorio: true, ajuda: 'Como são as suas sessões, sua abordagem…' },
+      { id: 'c3', label: 'Linhas teóricas', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, maxSelecao: 3, opcoes: ['TCC', 'ACT', 'Psicanálise', 'Gestalt', 'Sistêmica', 'Integrativa', 'Humanista', 'Comportamental', 'Junguiana'] },
+      { id: 'c4', label: 'Áreas de atuação', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', maxSelecao: 6, ajuda: 'Os temas em que você tem mais experiência.', opcoes: AREAS_PSI },
+      { id: 'c7', label: 'Público atendido', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', opcoes: PUBLICO },
     ],
     triagem: [
-      { id: 't1', pergunta: 'O que te traz à terapia neste momento?', tipo: 'aberta', obrigatoria: true },
-      { id: 't2', pergunta: 'Quais temas você gostaria de trabalhar?', tipo: 'multipla', obrigatoria: true, opcoes: ['Ansiedade', 'Depressão', 'Relacionamentos', 'Trabalho', 'Luto', 'Autoconhecimento'] },
-      { id: 't3', pergunta: 'Você tem preferência de gênero do profissional?', tipo: 'unica', obrigatoria: false, opcoes: ['Indiferente', 'Feminino', 'Masculino'] },
-      { id: 't4', pergunta: 'Como está seu nível de estresse hoje?', tipo: 'escala', obrigatoria: false },
+      { id: 't1', pergunta: 'O que te traz à terapia neste momento?', tipo: 'aberta', obrigatoria: true, uso: 'informativa', ajuda: 'Só o profissional indicado vai ler.' },
+      { id: 't2', pergunta: 'Quais temas você gostaria de trabalhar?', tipo: 'multipla', obrigatoria: true, uso: 'pontua', campoId: 'c4' },
+      { id: 't5', pergunta: 'Para quem é o atendimento?', tipo: 'unica', obrigatoria: true, uso: 'filtro', campoId: 'c7' },
+      { id: 't3', pergunta: 'Você tem preferência de gênero do profissional?', tipo: 'unica', obrigatoria: false, uso: 'filtro', campoId: 'genero', semPreferencia: true },
+      { id: 't4', pergunta: 'Como está seu nível de estresse hoje?', tipo: 'escala', obrigatoria: false, uso: 'informativa' },
     ],
   },
   {
-    id: 'nutricionista', nome: 'Nutricionista', conselho: 'CRN', ativo: false, profissionais: 0,
+    id: 'nutricionista', nome: 'Nutricionista', area: 'corpo', status: 'rascunho',
+    descricao: 'Acompanhamento nutricional online, da reeducação alimentar à nutrição esportiva.',
+    exigeConselho: true, conselho: 'CRN', formatoRegistro: '3/12345', duracaoMin: 60, horasMinSemana: 6,
+    graduacoesAceitas: ['nutricao'],
     campos: [
-      { id: 'c1', label: 'Número do CRN', tipo: 'text', obrigatorio: true },
-      { id: 'c2', label: 'UF do CRN', tipo: 'select', obrigatorio: true, opcoes: UFS },
+      { id: 'n1', label: 'Áreas de atuação', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, opcoes: ['Emagrecimento', 'Nutrição esportiva', 'Nutrição clínica', 'Materno-infantil', 'Comportamento alimentar', 'Vegetarianismo'] },
+      { id: 'n2', label: 'Público atendido', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', opcoes: ['Crianças', 'Adolescentes', 'Adultos', 'Idosos', 'Gestantes'] },
     ],
     triagem: [],
   },
   {
-    id: 'fisioterapeuta', nome: 'Fisioterapeuta', conselho: 'CREFITO', ativo: false, profissionais: 0,
-    campos: [
-      { id: 'c1', label: 'Número do CREFITO', tipo: 'text', obrigatorio: true },
-      { id: 'c2', label: 'UF', tipo: 'select', obrigatorio: true, opcoes: UFS },
-    ],
+    id: 'fisioterapeuta', nome: 'Fisioterapeuta', area: 'corpo', status: 'rascunho',
+    descricao: '',
+    exigeConselho: true, conselho: 'CREFITO', duracaoMin: 50, horasMinSemana: 6,
+    graduacoesAceitas: ['fisioterapia'],
+    campos: [],
     triagem: [],
   },
 ]
 
 /** Tipo que dirige o cadastro do profissional e a triagem no protótipo. */
 export const tipoProfissionalAtivo = mngTiposProfissional.find((t) => t.id === 'psicologo')!
+
+/* ── Regras de ativação ── */
+
+/** Campos que uma pergunta pode usar no matching: comuns + específicos com opções. */
+export const camposVinculaveis = (tipo: MngTipoProfissional): MngCampoCadastro[] =>
+  camposPerfil(tipo).filter((c) => c.tipo === 'select' || c.tipo === 'multiselect')
+
+/** Etapas do cadastro do tipo (TipoProfissionalModal). */
+export type EtapaTipo = 'identificacao' | 'conselho' | 'graduacao' | 'campos'
+export interface PendenciaTipo { etapa: EtapaTipo; texto: string }
+
+/** O que falta para o tipo poder ser ativado. Vazio = pronto.
+   A triagem está fora do cadastro do tipo por ora e não entra aqui; campos
+   específicos são opcionais (só os que existem precisam estar completos). */
+export function pendenciasTipo(t: MngTipoProfissional): PendenciaTipo[] {
+  const p: PendenciaTipo[] = []
+  if (t.nome.trim().length < 2) p.push({ etapa: 'identificacao', texto: 'Nome do tipo, com ao menos 2 caracteres' })
+  // Nome único entre todos os tipos, inclusive arquivados (ponto 24).
+  const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+  const igual = t.nome.trim() && mngTiposProfissional.find((x) => x.id !== t.id && norm(x.nome) === norm(t.nome))
+  if (igual) p.push({ etapa: 'identificacao', texto: igual.status === 'arquivado'
+    ? `Já existe um tipo arquivado chamado “${igual.nome}”. Restaure-o pela lista em vez de criar outro`
+    : `Já existe um tipo chamado “${igual.nome}”` })
+  if (t.descricao.trim().length < 10) p.push({ etapa: 'identificacao', texto: 'Descrição para o beneficiário, com ao menos 10 caracteres' })
+  if (!(t.duracaoMin > 0)) p.push({ etapa: 'identificacao', texto: 'Duração padrão do atendimento' })
+  if (!(t.horasMinSemana > 0)) p.push({ etapa: 'identificacao', texto: 'Mínimo de horas semanais de disponibilidade' })
+  if (t.exigeConselho && t.conselho.trim().length < 2) p.push({ etapa: 'conselho', texto: 'Sigla do conselho' })
+  if (nomesGraduacoes(t.graduacoesAceitas).length === 0) p.push({ etapa: 'graduacao', texto: 'Vincular ao menos uma graduação' })
+  if (t.campos.some((c) => !c.label.trim())) p.push({ etapa: 'campos', texto: 'Dar nome a todos os campos' })
+  if (t.campos.some((c) => (c.tipo === 'select' || c.tipo === 'multiselect') && (c.opcoes ?? []).filter((o) => o.trim()).length < 2))
+    p.push({ etapa: 'campos', texto: 'Campos de seleção precisam de ao menos 2 opções' })
+  return p
+}

@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
 import { Badge } from '../../components/Badge'
-import { PRO_TODAY } from '../../data/proMock'
+import { PRO_TODAY, PRO_HORARIOS } from '../../data/proMock'
 import { usePro } from '../../contexts/ProContext'
 import type { ProDiaDisponibilidade as DiaState, ProBloqueio as Bloqueio } from '../../types'
 
 const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-const HORARIOS = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00']
+// Slots de hora em hora — os mesmos do cadastro (GradeDisponibilidade).
+const HORARIOS = PRO_HORARIOS
 
 type EditorState = { id: string | null; tipo: 'dia' | 'periodo'; inicio: string; fim: string; motivo: string }
 

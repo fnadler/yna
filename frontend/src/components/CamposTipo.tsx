@@ -1,4 +1,5 @@
 import { Icon } from '@iconify/react'
+import { InfoTooltip } from './InfoTooltip'
 import type { MngCampoCadastro } from '../types'
 
 /* Renderiza os campos do cadastro definidos por um tipo de profissional
@@ -19,59 +20,150 @@ export function perfilValido(campos: MngCampoCadastro[], perfil: Perfil): boolea
   })
 }
 
-export function CamposTipoEditor({ campos, perfil, onChange }: { campos: MngCampoCadastro[]; perfil: Perfil; onChange: (id: string, v: string | string[]) => void }) {
-  return (
-    <div className="flex flex-col gap-4">
-      {campos.map((c) => (
-        <label key={c.id} className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">{c.label}{!c.obrigatorio && <span className="font-normal text-ink-muted"> (opcional)</span>}</span>
-          {c.tipo === 'text' && <input className={inputCls} value={asStr(perfil[c.id])} onChange={(e) => onChange(c.id, e.target.value)} placeholder={c.ajuda} />}
-          {c.tipo === 'number' && <input type="number" className={inputCls} value={asStr(perfil[c.id])} onChange={(e) => onChange(c.id, e.target.value)} placeholder={c.ajuda} />}
-          {c.tipo === 'date' && <input type="date" className={inputCls} value={asStr(perfil[c.id])} onChange={(e) => onChange(c.id, e.target.value)} />}
-          {c.tipo === 'textarea' && <textarea className={inputCls} rows={3} value={asStr(perfil[c.id])} onChange={(e) => onChange(c.id, e.target.value)} placeholder={c.ajuda} />}
-          {c.tipo === 'select' && (
-            <div className="relative">
-              <select className={`${inputCls} appearance-none pr-9`} value={asStr(perfil[c.id])} onChange={(e) => onChange(c.id, e.target.value)}>
-                <option value="">Selecionar…</option>
-                {(c.opcoes ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
-              <Icon icon="ph:caret-down-bold" width={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden />
-            </div>
-          )}
-          {c.tipo === 'multiselect' && (
+const chipCls = (on: boolean) =>
+  `rounded-pill border-[1.5px] px-3 py-1 font-heading text-[12.5px] font-medium transition-colors disabled:opacity-40 ${on ? 'border-primary bg-primary-50 text-primary dark:text-primary-300' : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink'}`
+
+/** Rótulo sempre visível + ajuda abaixo dele (nunca só no placeholder).
+   Controles de vários botões (múltipla seleção, sim/não, anexo) usam
+   fieldset/legend; os de um só controle, label/htmlFor. */
+/** `ajudaTooltip`: o texto de apoio vira um tooltip ao lado do rótulo, em
+   vez de um parágrafo — usado em campos lado a lado, para os controles
+   ficarem alinhados. */
+export function CampoTipoInput({ c, valor, onChange, ajudaTooltip }: { c: MngCampoCadastro; valor: string | string[] | undefined; onChange: (v: string | string[]) => void; ajudaTooltip?: boolean }) {
+  const id = `campo-${c.id}`
+  const hintId = c.ajuda && !ajudaTooltip ? `${id}-ajuda` : undefined
+  const titulo = <>{c.label || 'Campo sem nome'}{!c.obrigatorio && <span className="font-normal text-ink-muted"> (opcional)</span>}</>
+  const ajuda = c.ajuda && !ajudaTooltip && <p id={hintId} className="mb-2 -mt-0.5 text-[12px] leading-snug text-ink-secondary">{c.ajuda}</p>
+  const dica = c.ajuda && ajudaTooltip ? <InfoTooltip texto={c.ajuda} rotulo={c.label} /> : null
+  const common = { id, className: inputCls, 'aria-describedby': hintId, placeholder: c.placeholder }
+
+  if (c.tipo === 'multiselect' || c.tipo === 'boolean' || c.tipo === 'file') {
+    const sel = asArray(valor)
+    const max = c.tipo === 'multiselect' ? c.maxSelecao : undefined
+    return (
+      <fieldset aria-describedby={hintId}>
+        <legend className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold text-ink">{titulo}{dica}</legend>
+        {ajuda}
+        {c.tipo === 'multiselect' && (
+          <>
             <div className="flex flex-wrap gap-1.5">
               {(c.opcoes ?? []).map((o) => {
-                const sel = asArray(perfil[c.id])
                 const on = sel.includes(o)
-                return (
-                  <button key={o} type="button" onClick={() => onChange(c.id, on ? sel.filter((x) => x !== o) : [...sel, o])}
-                    className={`rounded-pill border-[1.5px] px-3 py-1 font-heading text-[12.5px] font-medium transition-colors ${on ? 'border-primary bg-primary-50 text-primary dark:text-primary-300' : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink'}`}>{o}</button>
-                )
+                return <button key={o} type="button" aria-pressed={on} disabled={!on && max !== undefined && sel.length >= max} onClick={() => onChange(on ? sel.filter((x) => x !== o) : [...sel, o])} className={chipCls(on)}>{o}</button>
               })}
             </div>
-          )}
-        </label>
-      ))}
+            {max && <p className="mt-1.5 text-[11.5px] text-ink-muted">Até {max} opções · {sel.length} marcada(s)</p>}
+          </>
+        )}
+        {c.tipo === 'boolean' && (
+          <div className="flex gap-1.5">
+            {['Sim', 'Não'].map((o) => <button key={o} type="button" aria-pressed={asStr(valor) === o} onClick={() => onChange(o)} className={chipCls(asStr(valor) === o)}>{o}</button>)}
+          </div>
+        )}
+        {c.tipo === 'file' && (asStr(valor) ? (
+          <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px]">
+            <span className="flex items-center gap-2 text-ink"><Icon icon="ph:file-bold" width={16} className="text-primary dark:text-primary-300" aria-hidden /> {asStr(valor)}</span>
+            <button type="button" onClick={() => onChange('')} className="text-ink-muted hover:text-ink" aria-label="Remover anexo"><Icon icon="ph:x-bold" width={14} aria-hidden /></button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => onChange('documento.pdf')} className="flex w-full items-center justify-center gap-2 rounded border-[1.5px] border-dashed border-border bg-surface px-4 py-3 text-[13px] font-medium text-ink-secondary transition-colors hover:border-primary hover:text-ink"><Icon icon="ph:upload-simple-bold" width={16} aria-hidden /> Anexar arquivo</button>
+        ))}
+      </fieldset>
+    )
+  }
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center gap-1">
+        <label htmlFor={id} className="block text-[13px] font-semibold text-ink">{titulo}</label>
+        {dica}
+      </div>
+      {ajuda}
+      {c.tipo === 'text' && <input {...common} value={asStr(valor)} onChange={(e) => onChange(e.target.value)} />}
+      {c.tipo === 'url' && <input {...common} type="url" placeholder={c.placeholder ?? 'https://'} value={asStr(valor)} onChange={(e) => onChange(e.target.value)} />}
+      {c.tipo === 'number' && <input {...common} type="number" value={asStr(valor)} onChange={(e) => onChange(e.target.value)} />}
+      {c.tipo === 'date' && <input {...common} type="date" value={asStr(valor)} onChange={(e) => onChange(e.target.value)} />}
+      {c.tipo === 'textarea' && <textarea {...common} rows={3} value={asStr(valor)} onChange={(e) => onChange(e.target.value)} />}
+      {c.tipo === 'select' && (
+        <div className="relative">
+          <select {...common} className={`${inputCls} appearance-none pr-9`} value={asStr(valor)} onChange={(e) => onChange(e.target.value)}>
+            <option value="">Selecionar…</option>
+            {(c.opcoes ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          <Icon icon="ph:caret-down-bold" width={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden />
+        </div>
+      )}
     </div>
   )
 }
 
-export function CamposTipoView({ campos, perfil }: { campos: MngCampoCadastro[]; perfil: Perfil }) {
+export function CamposTipoEditor({ campos, perfil, onChange }: { campos: MngCampoCadastro[]; perfil: Perfil; onChange: (id: string, v: string | string[]) => void }) {
+  return (
+    <div className="flex flex-col gap-5">
+      {campos.map((c) => <CampoTipoInput key={c.id} c={c} valor={perfil[c.id]} onChange={(v) => onChange(c.id, v)} />)}
+    </div>
+  )
+}
+
+const fmtData = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : iso)
+
+/** Valor preenchido de um campo, só leitura (data em dd/mm/aaaa, anexo com
+   download, seleções como chips). */
+/** Imagem guardada como data URL (captura no cadastro) ou como arquivo de imagem. */
+export const ehImagemArquivo = (v?: string) => !!v && (v.startsWith('data:image') || /\.(jpe?g|png|webp|gif|svg)(\?.*)?$/i.test(v))
+
+/** `onAbrir`: o arquivo abre num visualizador (ex.: conferência de
+   documentos no Manager) em vez de mostrar a opção de baixar. */
+export function CampoTipoValor({ c, v, onAbrir }: { c: MngCampoCadastro; v: string | string[] | undefined; onAbrir?: () => void }) {
+  const arr = asArray(v)
+  if (c.tipo === 'file' && onAbrir && asStr(v)) {
+    const img = ehImagemArquivo(asStr(v))
+    return (
+      <button type="button" onClick={onAbrir} className="group flex w-full items-center gap-3 rounded-lg border border-border bg-surface-2/40 p-2 text-left transition-colors hover:border-primary">
+        {img
+          ? <img src={asStr(v)} alt="" className="h-16 w-24 shrink-0 rounded-md border border-border bg-surface object-cover" />
+          : <span className="flex h-16 w-24 shrink-0 items-center justify-center rounded-md bg-surface text-primary dark:text-primary-300"><Icon icon="ph:file-text-bold" width={22} aria-hidden /></span>}
+        <span className="min-w-0 flex-1 text-[13px] text-ink">{c.label}</span>
+        <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-[12.5px] font-medium text-primary group-hover:underline dark:text-primary-300"><Icon icon="ph:arrows-out-bold" width={14} aria-hidden /> Abrir</span>
+      </button>
+    )
+  }
+  if (c.tipo === 'file') {
+    // Imagem capturada no cadastro (câmera ou galeria): mostra a própria foto.
+    if (ehImagemArquivo(asStr(v))) {
+      return <img src={asStr(v)} alt={c.label} className="max-h-56 w-auto rounded-lg border border-border bg-surface-2 object-contain" />
+    }
+    return asStr(v) ? (
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2/40 px-3 py-2">
+        <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink"><Icon icon="ph:file-text-bold" width={16} className="shrink-0 text-primary dark:text-primary-300" aria-hidden /><span className="truncate">{asStr(v)}</span></span>
+        <button type="button" className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:download-simple-bold" width={14} aria-hidden /> Baixar</button>
+      </div>
+    ) : <p className="text-[13px] text-warning-ink">Não enviado</p>
+  }
+  if (c.tipo === 'multiselect' || c.tipo === 'select') {
+    return arr.length
+      ? <div className="flex flex-wrap gap-1.5">{arr.map((x) => <span key={x} className="rounded-pill bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-secondary">{x}</span>)}</div>
+      : <p className="text-[13px] text-ink-muted">—</p>
+  }
+  const s = asStr(v)
+  return <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink">{(c.tipo === 'date' ? fmtData(s) : s) || '—'}</p>
+}
+
+/** `visibilidade`: marca os campos que só a YNA vê (não vão para o perfil público). */
+export function CamposTipoView({ campos, perfil, visibilidade }: { campos: MngCampoCadastro[]; perfil: Perfil; visibilidade?: boolean }) {
   return (
     <div className="flex flex-col gap-3">
-      {campos.map((c) => {
-        const v = perfil[c.id]
-        const chips = c.tipo === 'multiselect' || c.tipo === 'select'
-        const arr = asArray(v)
-        return (
-          <div key={c.id}>
-            <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-muted">{c.label}</p>
-            {chips
-              ? (arr.length ? <div className="flex flex-wrap gap-1.5">{arr.map((x) => <span key={x} className="rounded-pill bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-secondary">{x}</span>)}</div> : <p className="text-[13px] text-ink-muted">—</p>)
-              : <p className="text-[13px] leading-relaxed text-ink">{asStr(v) || '—'}</p>}
-          </div>
-        )
-      })}
+      {campos.map((c) => (
+        <div key={c.id}>
+          <p className="mb-1 flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-ink-muted">
+            {c.label}
+            {visibilidade && c.visibilidade === 'interno' && (
+              <span className="inline-flex items-center gap-1 rounded-pill bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium normal-case tracking-normal text-ink-secondary"><Icon icon="ph:lock-simple-bold" width={10} aria-hidden /> Só a YNA vê</span>
+            )}
+          </p>
+          <CampoTipoValor c={c} v={perfil[c.id]} />
+        </div>
+      ))}
     </div>
   )
 }

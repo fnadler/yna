@@ -2,23 +2,21 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
-import { Sheet } from '../../components/Sheet'
-import { LogoYna } from '../../components/YnaLogo'
+import { CardPagina, FlowCard, FlowNav, FlowProgresso } from '../../components/CardFlow'
 import { Pro11AgendaContent } from './Pro11Agenda'
-import { CamposTipoEditor, CamposTipoView } from '../../components/CamposTipo'
+import { CamposTipoEditor, CamposTipoView, CampoTipoInput, perfilValido } from '../../components/CamposTipo'
 import { usePro } from '../../contexts/ProContext'
-import { proOnboardingVideos } from '../../data/proMock'
-import { tipoProfissionalAtivo } from '../../data/tiposProfissional'
+import { proOnboardingVideos, PRO_IDIOMAS, PRO_NIVEIS_IDIOMA } from '../../data/proMock'
+import { camposApresentacao, camposAtuacao, tipoProfissionalAtivo } from '../../data/tiposProfissional'
 import type { ProOnboardingVideo } from '../../data/proMock'
-import type { ProCadastro } from '../../types'
+import type { ProCadastro, ProIdioma } from '../../types'
 
 const inputCls = 'w-full rounded border-[1.5px] border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary'
-const STEPS = ['Revisar perfil', 'Disponibilidade', 'Vídeo', 'Onboarding']
+const STEPS = ['Perfil', 'Dados bancários', 'Disponibilidade', 'Vídeo', 'Onboarding']
 const coverClass: Record<ProOnboardingVideo['cover'], string> = {
   lavender: 'from-lavender to-primary-200', pink: 'from-pink to-yellow', blue: 'from-primary-200 to-primary',
   yellow: 'from-yellow to-pink', teal: 'from-primary-100 to-primary-300',
 }
-type Grupo = 'pessoais' | 'empresa' | 'clinico'
 
 /* PRO-ATIVACAO — ativação da conta após aprovação: revisar perfil, confirmar
    disponibilidade, gravar vídeo e assistir aos vídeos de onboarding. */
@@ -29,43 +27,25 @@ export function ProAtivacao() {
   const [concluido, setConcluido] = useState(false)
   const marcarVisto = (id: string) => setVistos((v) => (v.includes(id) ? v : [...v, id]))
   const todosVistos = vistos.length === proOnboardingVideos.length
+  const passoOk = step === 0 ? perfilAtivacaoOk(cadastro) : step === 1 ? financeiroOk(cadastro) : true
 
   if (concluido) return <AtivacaoSucesso />
 
   return (
-    <div className="flex min-h-dvh justify-center bg-yna-gradient-soft px-5 py-8 dark:[background-image:var(--yna-gradient-dark)]">
-      <div className="w-full max-w-2xl">
-        <LogoYna className="mx-auto h-7 text-primary dark:text-lavender" />
-        <div className="mt-2 text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-pill bg-primary-50 px-3 py-1 text-[12px] font-semibold text-primary dark:text-primary-300"><Icon icon="ph:rocket-launch-bold" width={14} aria-hidden /> Ativação da conta</span>
-        </div>
+    <CardPagina exitTo="/pro/home">
+      <FlowCard key={step}>
+        <FlowProgresso passo={step + 1} total={STEPS.length} rotulo={`Ativação da conta · ${STEPS[step]}`} />
+        {step === 0 && <ConfigurarPerfil cadastro={cadastro} updateCadastro={updateCadastro} />}
+        {step === 1 && <DadosBancarios cadastro={cadastro} updateCadastro={updateCadastro} />}
+        {step === 2 && <ConfirmarDisponibilidade />}
+        {step === 3 && <GravarVideo />}
+        {step === 4 && <Onboarding vistos={vistos} onConcluirVideo={marcarVisto} />}
 
-        {/* Stepper */}
-        <ol className="mt-4 flex items-center gap-1.5">
-          {STEPS.map((label, i) => (
-            <li key={label} className="flex flex-1 items-center gap-1.5">
-              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${i === step ? 'bg-primary text-white' : i < step ? 'bg-primary-50 text-primary dark:text-primary-300' : 'bg-surface-2 text-ink-muted'}`}>{i < step ? <Icon icon="ph:check-bold" width={12} aria-hidden /> : i + 1}</span>
-              <span className={`hidden text-[12px] font-medium sm:block ${i === step ? 'text-ink' : 'text-ink-muted'}`}>{label}</span>
-              {i < STEPS.length - 1 && <span className="h-px flex-1 bg-border" />}
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-4 rounded-xl border border-border bg-surface p-5 shadow-lg lg:p-6">
-          {step === 0 && <RevisarPerfil cadastro={cadastro} updateCadastro={updateCadastro} />}
-          {step === 1 && <ConfirmarDisponibilidade />}
-          {step === 2 && <GravarVideo />}
-          {step === 3 && <Onboarding vistos={vistos} onConcluirVideo={marcarVisto} />}
-
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <Button variant="ghost" className="w-full sm:w-auto" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>Anterior</Button>
-            {step < 3
-              ? <Button className="w-full sm:w-auto" iconRight="ph:arrow-right-bold" onClick={() => setStep((s) => s + 1)}>{step === 0 ? 'Confirmar e continuar' : 'Continuar'}</Button>
-              : <Button className="w-full sm:w-auto" iconLeft="ph:check-circle-bold" disabled={!todosVistos} onClick={() => setConcluido(true)}>Concluir e acessar a plataforma</Button>}
-          </div>
-        </div>
-      </div>
-    </div>
+        {step < STEPS.length - 1
+          ? <FlowNav onAnterior={() => setStep((s) => s - 1)} anteriorDesabilitado={step === 0} onProximo={() => setStep((s) => s + 1)} desabilitado={!passoOk} />
+          : <FlowNav onAnterior={() => setStep((s) => s - 1)} onProximo={() => setConcluido(true)} proximo="Concluir ativação" proximoIconLeft="ph:check-circle-bold" desabilitado={!todosVistos} />}
+      </FlowCard>
+    </CardPagina>
   )
 }
 
@@ -122,75 +102,77 @@ function AtivacaoSucesso() {
   )
 }
 
-/* ── Step 1 — Revisar perfil (com edição por grupo em modal) ── */
-function RevisarPerfil({ cadastro, updateCadastro }: { cadastro: ProCadastro; updateCadastro: (p: Partial<ProCadastro>) => void }) {
+/* ── Step 1 — Perfil público (apresentação, Instagram e idiomas) ──
+   A atuação (gênero, linhas, áreas, público) veio do cadastro e foi
+   analisada pela YNA; aqui o profissional completa o que o beneficiário lê. */
+export const perfilAtivacaoOk = (c: ProCadastro) => perfilValido(camposApresentacao(tipoProfissionalAtivo), c.perfil)
+function ConfigurarPerfil({ cadastro, updateCadastro }: { cadastro: ProCadastro; updateCadastro: (p: Partial<ProCadastro>) => void }) {
   const c = cadastro
-  const [grupo, setGrupo] = useState<Grupo | null>(null)
-  const [draft, setDraft] = useState<ProCadastro>(cadastro)
-  const abrir = (g: Grupo) => { setDraft(cadastro); setGrupo(g) }
-  const salvar = () => { updateCadastro(draft); setGrupo(null) }
-  const d = (patch: Partial<ProCadastro>) => setDraft((p) => ({ ...p, ...patch }))
-  const setPerfil = (id: string, v: string | string[]) => setDraft((p) => ({ ...p, perfil: { ...p.perfil, [id]: v } }))
-  const periodo = (ini: string, fim: string, and: boolean) => `${ini.split('-').reverse().join('/')} — ${and ? 'em andamento' : (fim ? fim.split('-').reverse().join('/') : '—')}`
+  const setPerfil = (id: string, v: string | string[]) => updateCadastro({ perfil: { ...c.perfil, [id]: v } })
+  const setIdiomas = (idiomas: ProIdioma[]) => updateCadastro({ idiomas })
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-[13px] text-ink-secondary">Revise os dados do seu cadastro. Você pode editar cada bloco antes de ativar.</p>
-
-      <Bloco titulo="Dados pessoais" onEdit={() => abrir('pessoais')}>
-        <Linhas pares={[['Nome', c.nomeCompleto], ['CPF', c.cpf], ['E-mail', c.email], ['Telefone', c.telefone], ['Instagram', c.instagram || '—']]} />
-      </Bloco>
-
-      <Bloco titulo="Dados da empresa" onEdit={() => abrir('empresa')}>
-        <Linhas pares={[['CNPJ', c.cnpj], ['Razão social', c.razaoSocial], ['Banco', c.banco], ['Agência', c.agencia], ['Conta', c.conta], ['Chave PIX', c.pixChave]]} />
-      </Bloco>
-
-      <Bloco titulo="Perfil profissional" onEdit={() => abrir('clinico')}>
-        <CamposTipoView campos={tipoProfissionalAtivo.campos} perfil={c.perfil} />
-      </Bloco>
-
-      <Bloco titulo="Formação">
-        <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-muted">Formação</p>
-        {c.formacoes.map((fo) => <p key={fo.id} className="text-[12.5px] text-ink">{fo.nivel} · {fo.curso} — {fo.instituicao} <span className="text-ink-muted">({periodo(fo.inicio, fo.fim, fo.emAndamento)})</span></p>)}
-        <p className="mb-1 mt-2 text-[11px] uppercase tracking-wide text-ink-muted">Idiomas</p>
-        <div className="flex flex-wrap gap-1.5">{c.idiomas.map((i) => <span key={i.id} className="rounded-pill bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-secondary">{i.idioma} · {i.nivel}</span>)}</div>
-      </Bloco>
-
-      {/* Modal de edição por grupo */}
-      <Sheet open={grupo !== null} onClose={() => setGrupo(null)} title="Editar" icon="ph:pencil-simple-bold" size="md">
-        {grupo && (
-          <div className="flex flex-col gap-4 px-5 py-6 lg:px-6">
-            {grupo === 'pessoais' && (
-              <>
-                <Campo label="Nome completo"><input className={inputCls} value={draft.nomeCompleto} onChange={(e) => d({ nomeCompleto: e.target.value })} /></Campo>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Campo label="CPF"><input className={inputCls} value={draft.cpf} onChange={(e) => d({ cpf: e.target.value })} /></Campo>
-                  <Campo label="Telefone"><input className={inputCls} value={draft.telefone} onChange={(e) => d({ telefone: e.target.value })} /></Campo>
-                  <Campo label="E-mail"><input className={inputCls} value={draft.email} onChange={(e) => d({ email: e.target.value })} /></Campo>
-                  <Campo label="Instagram"><input className={inputCls} value={draft.instagram} onChange={(e) => d({ instagram: e.target.value })} /></Campo>
-                </div>
-              </>
-            )}
-            {grupo === 'empresa' && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Campo label="CNPJ"><input className={inputCls} value={draft.cnpj} onChange={(e) => d({ cnpj: e.target.value })} /></Campo>
-                <Campo label="Razão social"><input className={inputCls} value={draft.razaoSocial} onChange={(e) => d({ razaoSocial: e.target.value })} /></Campo>
-                <Campo label="Banco"><input className={inputCls} value={draft.banco} onChange={(e) => d({ banco: e.target.value })} /></Campo>
-                <Campo label="Agência"><input className={inputCls} value={draft.agencia} onChange={(e) => d({ agencia: e.target.value })} /></Campo>
-                <Campo label="Conta"><input className={inputCls} value={draft.conta} onChange={(e) => d({ conta: e.target.value })} /></Campo>
-                <Campo label="Chave PIX"><input className={inputCls} value={draft.pixChave} onChange={(e) => d({ pixChave: e.target.value })} /></Campo>
+    <div className="flex flex-col gap-5">
+      <div>
+        <h2 className="font-heading text-lg font-semibold text-ink">Monte o seu perfil</h2>
+        <p className="mt-1 text-[13px] text-ink-secondary">É o que o beneficiário lê antes de escolher você. Escreva como se estivesse conversando com ele.</p>
+      </div>
+      <CamposTipoEditor campos={camposApresentacao(tipoProfissionalAtivo)} perfil={c.perfil} onChange={setPerfil} />
+      <Campo label="Instagram (opcional)"><input className={inputCls} value={c.instagram} onChange={(e) => updateCadastro({ instagram: e.target.value })} placeholder="@seuperfil" /></Campo>
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-[13px] font-semibold text-ink">Idiomas em que você atende</h3>
+          <button onClick={() => setIdiomas([...c.idiomas, { id: Math.random().toString(36).slice(2, 9), idioma: 'Inglês', nivel: 'Fluente' }])} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:plus-bold" width={13} aria-hidden /> Adicionar</button>
+        </div>
+        <div className="flex flex-col gap-2">
+          {c.idiomas.map((it) => {
+            const up = (patch: Partial<ProIdioma>) => setIdiomas(c.idiomas.map((x) => (x.id === it.id ? { ...x, ...patch } : x)))
+            return (
+              <div key={it.id} className="flex items-center gap-2">
+                <select className={inputCls} value={it.idioma} onChange={(e) => up({ idioma: e.target.value })}>{PRO_IDIOMAS.map((i) => <option key={i}>{i}</option>)}</select>
+                <select className={inputCls} value={it.nivel} onChange={(e) => up({ nivel: e.target.value })}>{PRO_NIVEIS_IDIOMA.map((n) => <option key={n}>{n}</option>)}</select>
+                <button onClick={() => setIdiomas(c.idiomas.filter((x) => x.id !== it.id))} className="shrink-0 text-ink-muted hover:text-danger-ink" aria-label="Remover idioma"><Icon icon="ph:trash-bold" width={15} aria-hidden /></button>
               </div>
-            )}
-            {grupo === 'clinico' && (
-              <CamposTipoEditor campos={tipoProfissionalAtivo.campos} perfil={draft.perfil} onChange={setPerfil} />
-            )}
-            <div className="mt-1 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setGrupo(null)}>Cancelar</Button>
-              <Button iconLeft="ph:check-bold" onClick={salvar}>Salvar</Button>
-            </div>
-          </div>
-        )}
-      </Sheet>
+            )
+          })}
+        </div>
+      </div>
+      <Bloco titulo="Atuação (do seu cadastro)">
+        <CamposTipoView campos={camposAtuacao(tipoProfissionalAtivo)} perfil={c.perfil} />
+        <p className="mt-3 text-[12px] text-ink-muted">Para mudar estes dados, fale com a equipe da YNA. Eles fizeram parte da análise do seu cadastro.</p>
+      </Bloco>
+    </div>
+  )
+}
+
+/* ── Step 2 — Dados bancários (conta da PJ) ── */
+export const financeiroOk = (c: ProCadastro) => !c.temCnpj || Boolean(c.banco.trim() && c.agencia.trim() && c.conta.trim() && c.pixChave.trim() && c.contratoSocial)
+function DadosBancarios({ cadastro, updateCadastro }: { cadastro: ProCadastro; updateCadastro: (p: Partial<ProCadastro>) => void }) {
+  const c = cadastro
+  if (!c.temCnpj) {
+    return (
+      <div>
+        <h2 className="font-heading text-lg font-semibold text-ink">Dados bancários</h2>
+        <div className="mt-3 rounded-lg border border-warning/30 bg-warning-bg p-4">
+          <p className="flex items-center gap-2 text-[13.5px] font-semibold text-warning-ink"><Icon icon="ph:hourglass-medium-bold" width={16} aria-hidden /> Sua empresa ainda não foi registrada</p>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">Você pode concluir a ativação agora. Quando o CNPJ estiver aberto, envie o cartão CNPJ para a equipe da YNA. Depois da confirmação, você informa a conta da empresa e passa a receber indicações.</p>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h2 className="font-heading text-lg font-semibold text-ink">Dados bancários</h2>
+        <p className="mt-1 text-[13px] text-ink-secondary">A conta precisa estar no nome da empresa ({c.razaoSocial || 'sua PJ'} · {c.cnpj}). É para ela que a YNA faz os pagamentos.</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Campo label="Banco"><input className={inputCls} value={c.banco} onChange={(e) => updateCadastro({ banco: e.target.value })} /></Campo>
+        <Campo label="Agência"><input className={inputCls} value={c.agencia} onChange={(e) => updateCadastro({ agencia: e.target.value })} /></Campo>
+        <Campo label="Conta"><input className={inputCls} value={c.conta} onChange={(e) => updateCadastro({ conta: e.target.value })} /></Campo>
+        <Campo label="Chave PIX"><input className={inputCls} value={c.pixChave} onChange={(e) => updateCadastro({ pixChave: e.target.value })} /></Campo>
+      </div>
+      <CampoTipoInput c={{ id: 'contrato-social', label: 'Contrato social', tipo: 'file', obrigatorio: true, visibilidade: 'interno', ajuda: 'Ou o requerimento de empresário, em PDF.' }} valor={c.contratoSocial} onChange={(v) => updateCadastro({ contratoSocial: (v as string) || undefined })} />
     </div>
   )
 }
@@ -201,7 +183,7 @@ function ConfirmarDisponibilidade() {
     <div>
       <h2 className="font-heading text-lg font-semibold text-ink">Confirme sua disponibilidade</h2>
       <p className="mt-1 text-[13px] text-ink-secondary">Revise os horários de atendimento e o plantão. Você poderá ajustar quando quiser na Agenda.</p>
-      <div className="-mx-5 mt-3 lg:-mx-6">
+      <div className="-mx-6 mt-3 md:-mx-9">
         <Pro11AgendaContent onClose={() => { /* navegação pelo rodapé do wizard */ }} hideBloqueios hideSave />
       </div>
     </div>
@@ -343,13 +325,6 @@ function Bloco({ titulo, onEdit, children }: { titulo: string; onEdit?: () => vo
       </div>
       {children}
     </section>
-  )
-}
-function Linhas({ pares }: { pares: [string, string][] }) {
-  return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-      {pares.map(([l, v]) => <div key={l}><dt className="text-[11px] uppercase tracking-wide text-ink-muted">{l}</dt><dd className="break-words text-[13px] text-ink">{v}</dd></div>)}
-    </dl>
   )
 }
 function Campo({ label, children }: { label: string; children: React.ReactNode }) {

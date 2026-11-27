@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
-import { LogoYna } from '../../components/YnaLogo'
+import { FlowCard } from '../../components/CardFlow'
 import { proInviteService } from '../../services/pro'
 
 type State = 'loading' | 'valid' | 'invalid'
@@ -26,18 +26,17 @@ export function Pro01Convite() {
   }, [token, navigate])
 
   return (
-    <section className="px-5 lg:px-0 pt-10 lg:pt-16 pb-10">
-      <LogoYna className="h-7 text-primary dark:text-lavender" />
+    <FlowCard>
 
       {state === 'loading' && (
-        <div className="mt-10 flex items-center gap-3 text-ink-secondary">
+        <div className="flex items-center gap-3 text-ink-secondary">
           <Icon icon="ph:spinner-gap-bold" width={20} className="animate-spin" aria-hidden />
           <span className="text-sm">Validando seu convite…</span>
         </div>
       )}
 
       {state === 'valid' && (
-        <div className="mt-8 animate-yna-slide-up">
+        <div>
           <span className="flex h-12 w-12 items-center justify-center rounded-pill bg-primary-50 text-primary dark:text-primary-300">
             <Icon icon="ph:hand-waving-bold" width={24} aria-hidden />
           </span>
@@ -62,6 +61,6 @@ export function Pro01Convite() {
           </div>
         </div>
       )}
-    </section>
+    </FlowCard>
   )
 }

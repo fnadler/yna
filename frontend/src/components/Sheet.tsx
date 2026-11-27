@@ -14,9 +14,12 @@ interface SheetProps {
   headerActions?: React.ReactNode
   children: React.ReactNode
   size?: 'md' | 'lg'
+  /** Formulário interno aberto (ex.: editar um item dentro do modal): mostra
+     "voltar" à esquerda do título no lugar do ícone e esconde o fechar. */
+  onBack?: () => void
 }
 
-export function Sheet({ open, onClose, title, icon, iconColor, headerActions, children, size = 'lg' }: SheetProps) {
+export function Sheet({ open, onClose, title, icon, iconColor, headerActions, children, size = 'lg', onBack }: SheetProps) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
 
@@ -55,20 +58,27 @@ export function Sheet({ open, onClose, title, icon, iconColor, headerActions, ch
   const header = (rounded: boolean) => (
     <div className={`flex shrink-0 items-center justify-between border-b border-border px-6 py-4 ${rounded ? 'rounded-t-lg' : ''}`}>
       <div className="flex min-w-0 items-center gap-2">
-        {icon && (
+        {onBack ? (
+          <button onClick={onBack} aria-label="Voltar sem salvar"
+            className="-ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink">
+            <Icon icon="ph:arrow-left-bold" width={17} aria-hidden />
+          </button>
+        ) : icon && (
           <Icon icon={icon} width={18} className={iconColor ?? 'text-ink-secondary'} aria-hidden />
         )}
         <h2 className="truncate text-base font-semibold text-ink">{title}</h2>
       </div>
       <div className="ml-3 flex shrink-0 items-center gap-1.5">
         {headerActions}
-        <button
-          onClick={onClose}
-          aria-label="Fechar"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-surface-hover"
-        >
-          <Icon icon="ph:x-bold" width={16} aria-hidden />
-        </button>
+        {!onBack && (
+          <button
+            onClick={onClose}
+            aria-label="Fechar"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-surface-hover"
+          >
+            <Icon icon="ph:x-bold" width={16} aria-hidden />
+          </button>
+        )}
       </div>
     </div>
   )
@@ -109,7 +119,7 @@ export function Sheet({ open, onClose, title, icon, iconColor, headerActions, ch
           role="dialog"
           aria-modal
           aria-label={title}
-          className={`relative flex w-full ${maxW} max-h-[88vh] flex-col rounded-lg bg-surface shadow-2xl transition-transform duration-300 ${
+          className={`relative flex w-full ${maxW} max-h-[88vh] flex-col overflow-hidden rounded-lg bg-surface shadow-2xl transition-transform duration-300 ${
             visible ? 'scale-100' : 'scale-95'
           }`}
         >

@@ -38,11 +38,11 @@ export function Pro03bContaCriada() {
               <p className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-ink">Conta criada</p>
               <h1 className="text-[34px] font-heading font-extralight leading-[1.08] tracking-[-0.03em] text-ink">
                 Sua conta está<br />
-                <span className="font-extrabold text-primary">pronta.</span>
+                <span className="font-extrabold text-primary">criada.</span>
               </h1>
               <p className="text-[15px] leading-relaxed text-ink-secondary">
                 Agora vamos montar o seu perfil profissional. É ele que aproxima você de quem procura
-                cuidado — beneficiários conhecem seu jeito antes de escolher. Leva poucos minutos.
+                cuidado: os beneficiários conhecem o seu jeito antes de escolher. Leva poucos minutos.
               </p>
             </div>
 

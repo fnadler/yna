@@ -1,13 +1,15 @@
 import type {
   MngGestor, MngEmpresa, MngContatoMaster, MngTicket, MngCockpit,
   MngDepartamentoEmpresa, MngContatoEmpresa, MngUsuarioRh,
-  MngTipoProfissional, MngProfissional, MngProfissionalDetalhe,
+  MngTipoProfissional, MngTipoVinculos, MngTipoEvento, MngGraduacao, MngProfissional, MngProfissionalDetalhe,
+  MngConviteProfissional, MngVerifItem, MngVerifStatus, MngEntrevista, MngDecisaoCadastro, MngProfStatus,
 } from '../types'
 import {
   mngGestores, mngEmpresas, mngTickets, mngCockpit, MNG_TODAY,
   mngDepartamentosEmpresa, mngContatosEmpresa, mngUsuariosRh,
-  mngTiposProfissional, mngProfissionais, mngProfissionalDetalhe,
+  mngTiposProfissional, mngProfissionais, mngProfissionalDetalhe, mngConvitesProfissional, analiseDe,
 } from '../data/mngMock'
+import { mngGraduacoes, pendenciasTipo, slugGraduacao } from '../data/tiposProfissional'
 
 /* Camada de serviços do Manager / Backoffice YNA — mockada, com latência
    simulada. As assinaturas espelham a futura API REST; trocar o corpo por
@@ -154,25 +156,256 @@ export const mngUsuarioRhService = {
   },
 }
 
+/** Vínculos de um tipo, calculados dos profissionais (mock). Sessões agendadas
+   = uma próxima sessão por beneficiário em acompanhamento (estimativa do protótipo). */
+export function vinculosTipo(tipoId: string): MngTipoVinculos {
+  const ps = mngProfissionais.filter((p) => p.tipo === tipoId)
+  const ativos = ps.filter((p) => p.status === 'ativo')
+  const beneficiarios = ativos.reduce((n, p) => n + p.clientesRecorrentes, 0)
+  return {
+    ativos: ativos.length,
+    emAnalise: ps.filter((p) => p.status === 'para-analise' || p.status === 'em-analise' || p.status === 'requer-ajuste').length,
+    outros: ps.filter((p) => p.status === 'reprovado' || p.status === 'inativo').length,
+    beneficiarios,
+    sessoesAgendadas: beneficiarios,
+    sessoesRealizadas: ps.reduce((n, p) => n + p.sessoesRealizadas, 0),
+  }
+}
+/** Há algo ligado ao tipo? Profissional em qualquer situação ou histórico (ponto 1). */
+export const temVinculos = (v: MngTipoVinculos) => v.ativos + v.emAnalise + v.outros > 0 || v.sessoesRealizadas > 0
+
+export type MngTipoComVinculos = MngTipoProfissional & { vinculos: MngTipoVinculos }
+export type AcaoSituacaoTipo = 'ativar' | 'inativar' | 'arquivar' | 'restaurar'
+const USUARIO_MANAGER = 'Adriana Küster' // usuário logado no protótipo (Super-Admin)
+
+const normGrad = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+export type MngGraduacaoUso = MngGraduacao & { tipos: { id: string; nome: string }[] }
+
+/** Status em que a análise ainda pode ser editada. */
+const EDITAVEL: MngProfStatus[] = ['para-analise', 'em-analise']
+
+/** Itens que verificamos em cada cadastro (empresa só quando já tem CNPJ). */
+export const itensVerificacao = (d: MngProfissionalDetalhe): MngVerifItem[] =>
+  d.cadastro.temCnpj ? ['identidade', 'habilitacao', 'experiencia', 'empresa'] : ['identidade', 'habilitacao', 'experiencia']
+
+export const VERIF_ITEM_LABEL: Record<MngVerifItem, string> = {
+  identidade: 'Identidade', habilitacao: 'Habilitação', experiencia: 'Experiência', empresa: 'Empresa (PJ)',
+}
+
+/** O que falta para poder aprovar. Vazio = pode aprovar. */
+export function pendenciasAprovacao(d: MngProfissionalDetalhe): string[] {
+  const falta = itensVerificacao(d).filter((i) => d.analise.itens[i].status !== 'verificado').map((i) => `verificar ${VERIF_ITEM_LABEL[i].charAt(0).toLowerCase()}${VERIF_ITEM_LABEL[i].slice(1)}`)
+  if (d.analise.entrevista.status !== 'realizada') falta.push('registrar a entrevista realizada')
+  return falta
+}
+
 export const mngProfissionalService = {
-  tipos: async (): Promise<MngTipoProfissional[]> => { await delay(rand(250, 500)); return mngTiposProfissional },
+  tipos: async (): Promise<MngTipoComVinculos[]> => { await delay(rand(250, 500)); return mngTiposProfissional.map((t) => ({ ...t, vinculos: vinculosTipo(t.id) })) },
+  /** Catálogo de graduações em ordem alfabética, com os tipos que usam cada uma. */
+  graduacoes: async (): Promise<MngGraduacaoUso[]> => {
+    await delay(rand(150, 300))
+    return mngGraduacoes
+      .map((g) => ({ ...g, tipos: mngTiposProfissional.filter((t) => t.graduacoesAceitas.includes(g.id)).map((t) => ({ id: t.id, nome: t.nome })) }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  },
+  /** Cadastra uma graduação. Recusa nome repetido (sem diferenciar maiúsculas/acentos). */
+  criarGraduacao: async (nome: string): Promise<{ ok: true; graduacao: MngGraduacao } | { ok: false; erro: string }> => {
+    await delay(rand(150, 300))
+    const limpo = nome.trim().replace(/\s+/g, ' ')
+    if (mngGraduacoes.some((g) => normGrad(g.nome) === normGrad(limpo))) return { ok: false, erro: 'Já existe uma graduação com esse nome.' }
+    let id = slugGraduacao(limpo) || 'graduacao'
+    while (mngGraduacoes.some((g) => g.id === id)) id = `${id}-2`
+    const graduacao = { id, nome: limpo }
+    mngGraduacoes.push(graduacao)
+    return { ok: true, graduacao }
+  },
+  /** Renomeia — vale para todos os tipos, que guardam o id. */
+  renomearGraduacao: async (id: string, nome: string): Promise<{ ok: boolean; erro?: string }> => {
+    await delay(rand(150, 300))
+    const limpo = nome.trim().replace(/\s+/g, ' ')
+    if (limpo.length < 3) return { ok: false, erro: 'Use ao menos 3 caracteres.' }
+    if (mngGraduacoes.some((g) => g.id !== id && normGrad(g.nome) === normGrad(limpo))) return { ok: false, erro: 'Já existe uma graduação com esse nome.' }
+    const g = mngGraduacoes.find((x) => x.id === id)
+    if (!g) return { ok: false, erro: 'Graduação não encontrada.' }
+    g.nome = limpo
+    return { ok: true }
+  },
+  /** Exclui do catálogo. Bloqueado se outro tipo usa a graduação; do tipo
+     em edição (tipoAtualId) ela sai junto. */
+  excluirGraduacao: async (id: string, tipoAtualId?: string): Promise<{ ok: boolean; erro?: string }> => {
+    await delay(rand(150, 300))
+    const outros = mngTiposProfissional.filter((t) => t.id !== tipoAtualId && t.graduacoesAceitas.includes(id))
+    if (outros.length) return { ok: false, erro: `Vinculada a ${outros.map((t) => t.nome).join(', ')}.` }
+    const i = mngGraduacoes.findIndex((g) => g.id === id)
+    if (i >= 0) mngGraduacoes.splice(i, 1)
+    mngTiposProfissional.forEach((t) => { t.graduacoesAceitas = t.graduacoesAceitas.filter((x) => x !== id) })
+    return { ok: true }
+  },
+  tipo: async (id: string): Promise<MngTipoProfissional | undefined> => { await delay(rand(200, 400)); return mngTiposProfissional.find((t) => t.id === id) },
   list: async (): Promise<MngProfissional[]> => { await delay(rand(300, 650)); return mngProfissionais },
   get: async (id: string): Promise<MngProfissionalDetalhe | undefined> => { await delay(rand(300, 600)); return mngProfissionalDetalhe(id) },
   /** Aprovar / devolver para análise / reprovar cadastro (RF-YN-03.5). */
-  decidir: async (id: string, decisao: 'aprovar' | 'ajuste' | 'rejeitar'): Promise<{ ok: boolean }> => {
-    await delay(rand(300, 600))
+  /** Marca um item do checklist (verificação manual). Para análise → em análise. */
+  verificar: async (id: string, item: MngVerifItem, status: MngVerifStatus, obs?: string): Promise<{ ok: boolean }> => {
+    await delay(rand(200, 400))
     const p = mngProfissionais.find((x) => x.id === id)
-    if (p) p.status = decisao === 'aprovar' ? 'ativo' : decisao === 'ajuste' ? 'para-analise' : 'reprovado'
+    if (!p || !EDITAVEL.includes(p.status)) return { ok: false }
+    analiseDe(id).itens[item] = { status, obs: obs?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }
+    if (p.status === 'para-analise') p.status = 'em-analise'
     return { ok: true }
   },
-  /** Upsert de tipo de profissional — triagem + campos do cadastro (RF-YN-03.1). */
-  salvarTipo: async (t: MngTipoProfissional): Promise<MngTipoProfissional> => {
+  /** Registra a entrevista (agendada por fora no MVP). Para análise → em análise. */
+  salvarEntrevista: async (id: string, e: MngEntrevista): Promise<{ ok: boolean }> => {
+    await delay(rand(250, 450))
+    const p = mngProfissionais.find((x) => x.id === id)
+    if (!p || !EDITAVEL.includes(p.status)) return { ok: false }
+    analiseDe(id).entrevista = { ...e, parecer: e.parecer?.trim() || undefined, por: USUARIO_MANAGER }
+    if (p.status === 'para-analise') p.status = 'em-analise'
+    return { ok: true }
+  },
+  /** Decisão da análise. Aprovar exige checklist verificado e entrevista
+     realizada; devolver e reprovar exigem motivo. Aprovado sem CNPJ fica
+     aguardando a empresa para começar a atender. */
+  decidir: async (id: string, tipo: MngDecisaoCadastro['tipo'], motivo?: string): Promise<{ ok: true } | { ok: false; erro: string }> => {
     await delay(rand(300, 600))
-    const saved: MngTipoProfissional = { ...t, id: t.id || `tipo-${mngTiposProfissional.length + 1}` }
+    const p = mngProfissionais.find((x) => x.id === id)
+    const d = mngProfissionalDetalhe(id)
+    if (!p || !d) return { ok: false, erro: 'Profissional não encontrado.' }
+    if ((tipo === 'ajuste' || tipo === 'reprovar') && !motivo?.trim()) return { ok: false, erro: 'Informe o motivo.' }
+    if (tipo === 'aprovar') {
+      const falta = pendenciasAprovacao(d)
+      if (falta.length) return { ok: false, erro: `Falta: ${falta.join('; ')}.` }
+    }
+    const a = analiseDe(id)
+    a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }]
+    p.status = tipo === 'aprovar' ? 'aprovado' : tipo === 'ajuste' ? 'requer-ajuste' : tipo === 'reprovar' ? 'reprovado' : 'em-analise'
+    return { ok: true }
+  },
+  /** Registra a empresa de um aprovado que ainda não tinha CNPJ. */
+  confirmarEmpresa: async (id: string, dados: { cnpj: string; razaoSocial: string; cartaoCnpj: string }): Promise<{ ok: boolean }> => {
+    await delay(rand(300, 500))
+    const a = analiseDe(id)
+    a.empresaConfirmada = { ...dados, por: USUARIO_MANAGER, em: MNG_TODAY }
+    a.itens.empresa = { status: 'verificado', obs: 'Empresa aberta depois da aprovação.', por: USUARIO_MANAGER, em: MNG_TODAY }
+    return { ok: true }
+  },
+  /** Exclusão física — só para tipo sem nenhum vínculo (ponto 2). Com vínculos, o caminho é arquivar. */
+  excluirTipo: async (id: string): Promise<{ ok: boolean; erro?: string }> => {
+    await delay(rand(250, 450))
+    const i = mngTiposProfissional.findIndex((t) => t.id === id)
+    if (i < 0) return { ok: false, erro: 'Tipo não encontrado.' }
+    if (temVinculos(vinculosTipo(id))) return { ok: false, erro: 'O tipo tem profissionais ou histórico vinculados. Arquive em vez de excluir.' }
+    mngTiposProfissional.splice(i, 1)
+    return { ok: true }
+  },
+  /** Muda a situação do tipo com as regras de negócio e registra na auditoria.
+     - ativar: exige o tipo completo; cadastros suspensos voltam para análise.
+     - inativar: saída gradual — sai do cadastro e da triagem; cadastros em
+       análise ficam suspensos; ativos seguem com quem já acompanham, sem novos
+       beneficiários; sessões marcadas são mantidas. Motivo obrigatório se houver vínculos.
+     - arquivar: só a partir de inativo (ponto 3). Motivo obrigatório.
+     - restaurar: arquivado → inativo. */
+  mudarSituacao: async (id: string, acao: AcaoSituacaoTipo, motivo?: string): Promise<{ ok: true; tipo: MngTipoComVinculos; retomados: number } | { ok: false; erro: string }> => {
+    await delay(rand(250, 450))
+    const t = mngTiposProfissional.find((x) => x.id === id)
+    if (!t) return { ok: false, erro: 'Tipo não encontrado.' }
+    const v = vinculosTipo(id)
+    const exigeMotivo = acao === 'arquivar' || (acao === 'inativar' && temVinculos(v))
+    if (exigeMotivo && !motivo?.trim()) return { ok: false, erro: 'Informe o motivo.' }
+    let retomados = 0
+    if (acao === 'ativar') {
+      if (t.status === 'arquivado') return { ok: false, erro: 'Restaure o tipo antes de ativá-lo.' }
+      if (pendenciasTipo(t).length) return { ok: false, erro: 'Complete o cadastro do tipo antes de ativá-lo.' }
+      retomados = t.cadastrosSuspensos?.length ?? 0
+      t.cadastrosSuspensos = []
+      t.status = 'ativo'
+    } else if (acao === 'inativar') {
+      if (t.status !== 'ativo') return { ok: false, erro: 'Só um tipo ativo pode ser inativado.' }
+      t.cadastrosSuspensos = mngProfissionais.filter((p) => p.tipo === id && (p.status === 'para-analise' || p.status === 'em-analise')).map((p) => p.id)
+      t.status = 'inativo'
+    } else if (acao === 'arquivar') {
+      if (t.status === 'ativo') return { ok: false, erro: 'Inative o tipo antes de arquivá-lo.' }
+      t.status = 'arquivado'
+    } else {
+      if (t.status !== 'arquivado') return { ok: false, erro: 'O tipo não está arquivado.' }
+      t.status = 'inativo'
+    }
+    const evento: MngTipoEvento = {
+      em: new Date().toISOString(), por: USUARIO_MANAGER, motivo: motivo?.trim() || undefined,
+      acao: acao === 'ativar' ? 'ativado' : acao === 'inativar' ? 'inativado' : acao === 'arquivar' ? 'arquivado' : 'restaurado',
+    }
+    t.historico = [...(t.historico ?? []), evento]
+    return { ok: true, tipo: { ...t, vinculos: v }, retomados }
+  },
+  /** Upsert de tipo de profissional — triagem + campos do cadastro (RF-YN-03.1). */
+  salvarTipo: async (entrada: MngTipoProfissional): Promise<{ ok: true; tipo: MngTipoComVinculos } | { ok: false; erro: string }> => {
+    await delay(rand(300, 600))
+    const { vinculos: _v, ...t } = entrada as MngTipoComVinculos
+    const existente = mngTiposProfissional.find((x) => x.id === t.id)
+    // A situação só muda por mudarSituacao (com confirmação e auditoria); o salvar preserva.
+    const base: MngTipoProfissional = existente
+      ? { ...t, status: existente.status, historico: existente.historico, cadastrosSuspensos: existente.cadastrosSuspensos }
+      : { ...t, status: 'rascunho' }
+    // Tipo ativo não é rebaixado em silêncio: com pendência, não salva (ponto 5).
+    if (base.status === 'ativo' && pendenciasTipo(base).length) return { ok: false, erro: 'Tipo ativo: resolva as pendências para salvar.' }
+    const slug = t.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+    const novoId = mngTiposProfissional.some((x) => x.id === slug) || !slug ? `tipo-${mngTiposProfissional.length + 1}` : slug
+    const saved: MngTipoProfissional = { ...base, id: base.id || novoId }
     const i = mngTiposProfissional.findIndex((x) => x.id === saved.id)
     if (i >= 0) mngTiposProfissional[i] = saved
     else mngTiposProfissional.push(saved)
-    return saved
+    return { ok: true, tipo: { ...saved, vinculos: vinculosTipo(saved.id) } }
+  },
+}
+
+/* Convites de profissionais (Manager → e-mail com link de cadastro). */
+export const CONVITE_VALIDADE_DIAS = 7
+const somaDias = (iso: string, dias: number) => {
+  const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + dias)
+  return d.toISOString().slice(0, 10)
+}
+const normEmail = (e: string) => e.trim().toLowerCase()
+/** Pendente com validade vencida vira 'expirado' (derivado, não gravado). */
+const comStatusAtual = (c: MngConviteProfissional): MngConviteProfissional =>
+  c.status === 'pendente' && c.expiraEm < MNG_TODAY ? { ...c, status: 'expirado' } : { ...c }
+
+export const mngConviteProfissionalService = {
+  /** Convites do mais recente para o mais antigo. */
+  list: async (): Promise<MngConviteProfissional[]> => {
+    await delay(rand(250, 500))
+    return mngConvitesProfissional.map(comStatusAtual).sort((a, b) => b.enviadoEm.localeCompare(a.enviadoEm))
+  },
+  /** Envia o convite. Recusa e-mail que já tem cadastro ou convite em aberto. */
+  convidar: async (input: { nome: string; email: string; tipo: string }): Promise<{ ok: true; convite: MngConviteProfissional } | { ok: false; erro: string }> => {
+    await delay(rand(400, 700))
+    const email = normEmail(input.email)
+    if (mngProfissionais.some((p) => normEmail(p.email) === email)) return { ok: false, erro: 'Já existe um profissional cadastrado com este e-mail.' }
+    const aberto = mngConvitesProfissional.map(comStatusAtual).find((c) => normEmail(c.email) === email && c.status === 'pendente')
+    if (aberto) return { ok: false, erro: 'Já existe um convite em aberto para este e-mail. Reenvie pela lista de convites.' }
+    const tipo = mngTiposProfissional.find((t) => t.id === input.tipo)
+    if (!tipo || tipo.status !== 'ativo') return { ok: false, erro: 'Este tipo de profissional não está ativo.' }
+    const convite: MngConviteProfissional = {
+      id: `cv-${mngConvitesProfissional.length + 1}`, nome: input.nome.trim(), email, tipo: tipo.id, tipoLabel: tipo.nome,
+      status: 'pendente', enviadoEm: MNG_TODAY, expiraEm: somaDias(MNG_TODAY, CONVITE_VALIDADE_DIAS), convidadoPor: USUARIO_MANAGER,
+    }
+    mngConvitesProfissional.push(convite)
+    return { ok: true, convite }
+  },
+  /** Reenvia um convite pendente ou expirado — renova a validade. */
+  reenviar: async (id: string): Promise<{ ok: boolean }> => {
+    await delay(rand(300, 600))
+    const c = mngConvitesProfissional.find((x) => x.id === id)
+    if (!c || c.status === 'cadastrado') return { ok: false }
+    c.status = 'pendente'; c.enviadoEm = MNG_TODAY; c.expiraEm = somaDias(MNG_TODAY, CONVITE_VALIDADE_DIAS)
+    return { ok: true }
+  },
+  /** Cancela um convite — o link deixa de funcionar. */
+  cancelar: async (id: string): Promise<{ ok: boolean }> => {
+    await delay(rand(250, 500))
+    const c = mngConvitesProfissional.find((x) => x.id === id)
+    if (!c || c.status === 'cadastrado') return { ok: false }
+    c.status = 'cancelado'
+    return { ok: true }
   },
 }
 

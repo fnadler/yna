@@ -21,8 +21,8 @@ export function ProCad02Processo() {
 
   const etapas: { titulo: string; desc: string; status: EtapaStatus }[] = [
     { titulo: 'Cadastro', desc: 'Seus dados foram enviados.', status: 'concluido' },
-    { titulo: 'Análise da YNA', desc: aprovado ? 'Cadastro aprovado pela equipe.' : 'Nossa equipe está revisando seu cadastro.', status: aprovado ? 'concluido' : 'aguardando' },
-    { titulo: 'Ativação da conta', desc: 'Revise o perfil, confirme a disponibilidade e grave seu vídeo.', status: aprovado ? 'atual' : 'nao-iniciado' },
+    { titulo: 'Análise e entrevista', desc: aprovado ? 'Cadastro aprovado pela equipe.' : 'Nossa equipe confere os seus documentos e entra em contato para agendar uma entrevista com você.', status: aprovado ? 'concluido' : 'aguardando' },
+    { titulo: 'Ativação da conta', desc: 'Informe os dados bancários, monte o perfil, confirme a disponibilidade e grave seu vídeo.', status: aprovado ? 'atual' : 'nao-iniciado' },
     { titulo: 'Habilitado', desc: 'Seu perfil entra para os matches dos beneficiários.', status: 'nao-iniciado' },
   ]
 

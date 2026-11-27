@@ -1,19 +1,25 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
+import { InfoTooltip } from './InfoTooltip'
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string
   hint?: string
   error?: string
   suffix?: ReactNode
+  /** Explicação em tooltip ao lado do rótulo (no lugar do `hint` abaixo do campo). */
+  tooltip?: string
 }
 
-export function Input({ label, hint, error, suffix, className = '', id, ...rest }: InputProps) {
+export function Input({ label, hint, error, suffix, tooltip, className = '', id, ...rest }: InputProps) {
   const inputId = id ?? label.toLowerCase().replace(/\s+/g, '-')
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-semibold text-ink">
-        {label}
-      </label>
+      <div className="flex items-center gap-1">
+        <label htmlFor={inputId} className="text-sm font-semibold text-ink">
+          {label}
+        </label>
+        {tooltip && <InfoTooltip texto={tooltip} rotulo={label} />}
+      </div>
       <div className="relative flex items-center">
         <input
           id={inputId}
