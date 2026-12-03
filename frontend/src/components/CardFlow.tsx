@@ -39,12 +39,13 @@ export function FlowCard({ children, className = '' }: { children: ReactNode; cl
 }
 
 /** Progresso — "Passo X de N", barra e percentual (mesmo formato do colaborador). */
-export function FlowProgresso({ passo, total, rotulo }: { passo: number; total: number; rotulo?: string }) {
+/** `texto` substitui o "Passo X de N" (ex.: "Pendência 1 de 2"). */
+export function FlowProgresso({ passo, total, rotulo, texto }: { passo: number; total: number; rotulo?: string; texto?: string }) {
   const pct = Math.round((passo / total) * 100)
   return (
     <div className="mb-6">
-      <span className="text-[13px] font-medium text-ink-secondary">Passo {passo} de {total}{rotulo ? ` · ${rotulo}` : ''}</span>
-      <div className="mt-2 h-2 overflow-hidden rounded-pill bg-surface-2" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={passo} aria-label={`Passo ${passo} de ${total}`}>
+      <span className="text-[13px] font-medium text-ink-secondary">{texto ?? `Passo ${passo} de ${total}`}{rotulo ? ` · ${rotulo}` : ''}</span>
+      <div className="mt-2 h-2 overflow-hidden rounded-pill bg-surface-2" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={passo} aria-label={texto ?? `Passo ${passo} de ${total}`}>
         <div className="h-full rounded-pill bg-gradient-to-r from-primary to-pink transition-all duration-500" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-right font-mono text-[12px] font-semibold text-primary dark:text-primary-300">{pct}%</p>

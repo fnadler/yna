@@ -4,6 +4,7 @@ import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
 import { FlowCard } from '../../components/CardFlow'
 import { proInviteService } from '../../services/pro'
+import { CadastroExistente, useCadastroExistente } from './CadastroExistente'
 
 type State = 'loading' | 'valid' | 'invalid'
 
@@ -11,6 +12,8 @@ export function Pro01Convite() {
   const { token } = useParams<{ token: string }>()
   const navigate = useNavigate()
   const [state, setState] = useState<State>('loading')
+  // Quem já tem cadastro (em andamento, com ajuste ou expirado) não recomeça pelo convite.
+  const existente = useCadastroExistente()
 
   useEffect(() => {
     let active = true
@@ -35,7 +38,11 @@ export function Pro01Convite() {
         </div>
       )}
 
-      {state === 'valid' && (
+      {state === 'valid' && existente.situacao && (
+        <CadastroExistente situacao={existente.situacao} onContinuar={existente.continuar} onDoZero={existente.doZero} />
+      )}
+
+      {state === 'valid' && !existente.situacao && (
         <div>
           <span className="flex h-12 w-12 items-center justify-center rounded-pill bg-primary-50 text-primary dark:text-primary-300">
             <Icon icon="ph:hand-waving-bold" width={24} aria-hidden />
@@ -55,7 +62,7 @@ export function Pro01Convite() {
             <Button size="lg" fullWidth iconRight="ph:arrow-right-bold" onClick={() => navigate('/pro/bem-vindo')}>
               Conhecer a YNA
             </Button>
-            <Button variant="ghost" fullWidth onClick={() => navigate('/pro/home')}>
+            <Button variant="ghost" fullWidth onClick={() => navigate('/pro/entrar')}>
               Já tenho conta
             </Button>
           </div>

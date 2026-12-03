@@ -18,7 +18,9 @@ import { Pro03bContaCriada } from './screens/pro/Pro03bContaCriada'
 import { ProCad00Intro } from './screens/pro/ProCad00Intro'
 import { ProCad01Wizard } from './screens/pro/ProCad01Wizard'
 import { ProCad02Processo } from './screens/pro/ProCad02Processo'
-import { ProAtivacao } from './screens/pro/ProAtivacao'
+import { ProCad03Ajustes } from './screens/pro/ProCad03Ajustes'
+import { ProEntrar } from './screens/pro/ProEntrar'
+import { ProEmpresa } from './screens/pro/ProEmpresa'
 import { RhProvider } from './contexts/RhContext'
 import { RhAppLayout } from './components/RhAppLayout'
 import { MngProvider } from './contexts/MngContext'
@@ -193,7 +195,7 @@ export function App() {
             {/* ====================================================
                 FLUXO 3 — PROFISSIONAL (namespace /pro)
                 Na fase 2: a jornada de entrada (convite → apresentação →
-                conta → cadastro → análise → ativação) e a área logada com
+                conta → cadastro → análise → empresa, se faltar) e a área logada com
                 Perfil (tela inicial), Agenda e Configurações.
                 ==================================================== */}
             <Route element={<ProRoot />}>
@@ -205,18 +207,20 @@ export function App() {
               <Route path="/pro/conta-criada" element={<Pro03bContaCriada />} />
 
               {/* Cadastro do profissional (intro → etapas) — fluxo em card (mesmo padrão do colaborador) */}
-              <Route element={<CardLayout exitTo="/pro/home" />}>
+              <Route element={<CardLayout exitTo="/pro/entrar" />}>
                 <Route path="/pro/cadastro/intro" element={<ProCad00Intro />} />
                 <Route path="/pro/cadastro/etapas" element={<ProCad01Wizard />} />
+                <Route path="/pro/cadastro/ajustes" element={<ProCad03Ajustes />} />
               </Route>
-              {/* Cadastro enviado / em análise e ativação após aprovação — full-screen */}
+              {/* Cadastro enviado / em análise e envio da empresa de quem foi aprovado sem CNPJ — full-screen */}
               <Route path="/pro/cadastro/processo" element={<ProCad02Processo />} />
-              <Route path="/pro/ativacao" element={<ProAtivacao />} />
+              <Route path="/pro/empresa" element={<ProEmpresa />} />
 
               {/* Entrada (convite) e criação da conta — fluxo em card */}
               <Route element={<CardLayout />}>
                 <Route path="/pro/convite/invalido" element={<Pro02LinkInvalido />} />
                 <Route path="/pro/convite/:token" element={<Pro01Convite />} />
+                <Route path="/pro/entrar" element={<ProEntrar />} />
                 <Route path="/pro/cadastro" element={<Pro03CadastroConta />} />
               </Route>
 

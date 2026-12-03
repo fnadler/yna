@@ -4,13 +4,14 @@ import { Icon } from '@iconify/react'
 import { FlowCabecalho, FlowCard, FlowNav } from '../../components/CardFlow'
 import { Input } from '../../components/Input'
 import { usePro } from '../../contexts/ProContext'
+import { contaPorEmail } from '../../data/contasProfissional'
 import { Modal } from '../../components/Modal'
 
 /* PRO-03 — Criação da conta do profissional (tela única).
    Identidade + acesso num só passo. Os dados da PJ, o perfil clínico e a
    formação são coletados depois, no cadastro do perfil (PRO-CAD-01). */
 export function Pro03CadastroConta() {
-  const { cadastro, updateCadastro } = usePro()
+  const { cadastro, updateCadastro, setContaCriada } = usePro()
   const [documento, setDocumento] = useState<'termos' | 'privacidade' | null>(null)
   const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
@@ -28,8 +29,9 @@ export function Pro03CadastroConta() {
 
   const handleBack = () => navigate('/pro/apresentacao/3')
 
+  const jaTemConta = /\S+@\S+\.\S+/.test(form.email) && !!contaPorEmail(form.email)
   const invalid =
-    saving ||
+    saving || jaTemConta ||
     form.nome.trim().length < 3 ||
     form.cpf.replace(/\D/g, '').length !== 11 ||
     form.telefone.replace(/\D/g, '').length < 10 ||
@@ -44,6 +46,8 @@ export function Pro03CadastroConta() {
     await new Promise((r) => setTimeout(r, 600))
     setSaving(false)
     updateCadastro({ nomeCompleto: form.nome.trim(), cpf: form.cpf, email: form.email.trim(), telefone: form.telefone, })
+    // A conta passa a existir: o login reconhece este e-mail e leva de volta para onde parou.
+    setContaCriada({ nome: form.nome.trim(), email: form.email.trim() })
     navigate('/pro/conta-criada')
   }
 
@@ -60,6 +64,13 @@ export function Pro03CadastroConta() {
             <Input label="WhatsApp" type="tel" inputMode="tel" value={form.telefone} onChange={(e) => update('telefone', e.target.value)} placeholder="(11) 90000-0000" tooltip="A equipe da YNA usa para falar com você, inclusive para agendar a entrevista." />
           </div>
           <Input label="E-mail" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} tooltip="Para acessar a plataforma e receber avisos." />
+          {/* E-mail que já tem conta: em vez de criar outra, entra e continua de onde parou. */}
+          {jaTemConta && (
+            <div role="alert" className="-mt-2 flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary-50 px-3.5 py-3 text-[13px] leading-snug text-ink">
+              <Icon icon="ph:user-circle-check-bold" width={18} className="mt-px shrink-0 text-primary dark:text-primary-300" aria-hidden />
+              <span>Este e-mail já tem uma conta na YNA. <button type="button" onClick={() => navigate(`/pro/entrar?email=${encodeURIComponent(form.email.trim())}`)} className="font-semibold text-primary underline dark:text-primary-300">Entre com a sua senha</button> para continuar de onde parou.</span>
+            </div>
+          )}
           <div className="grid gap-5 sm:grid-cols-2">
             <Input label="Senha" type="password" value={form.password} onChange={(e) => update('password', e.target.value)} placeholder="Mínimo 8 caracteres" />
             <Input

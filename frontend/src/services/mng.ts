@@ -2,14 +2,15 @@ import type {
   MngGestor, MngEmpresa, MngContatoMaster, MngTicket, MngCockpit,
   MngDepartamentoEmpresa, MngContatoEmpresa, MngUsuarioRh,
   MngTipoProfissional, MngTipoVinculos, MngTipoEvento, MngGraduacao, MngProfissional, MngProfissionalDetalhe,
-  MngConviteProfissional, MngVerifItem, MngVerifStatus, MngEntrevista, MngDecisaoCadastro, MngProfStatus,
+  MngConviteProfissional, MngVerifStatus, MngEntrevista, MngDecisaoCadastro, MngProfStatus, PendenciaCadastro, GrupoVerif, FaseAnalise, MngCampoCadastro, EmailEnviado
 } from '../types'
 import {
   mngGestores, mngEmpresas, mngTickets, mngCockpit, MNG_TODAY,
   mngDepartamentosEmpresa, mngContatosEmpresa, mngUsuariosRh,
-  mngTiposProfissional, mngProfissionais, mngProfissionalDetalhe, mngConvitesProfissional, analiseDe,
+  mngTiposProfissional, mngProfissionais, mngProfissionalDetalhe, mngConvitesProfissional, analiseDe, analiseEmpresaDe,
 } from '../data/mngMock'
 import { mngGraduacoes, pendenciasTipo, slugGraduacao } from '../data/tiposProfissional'
+import { LEMBRETES_AJUSTE_DIAS, PRAZO_AJUSTE_DIAS, pendenciaEmAberto, rodadaAtual, rodadaExpirada, somaDias as somaDiasAjuste } from '../data/ajustesCadastro'
 
 /* Camada de serviços do Manager / Backoffice YNA — mockada, com latência
    simulada. As assinaturas espelham a futura API REST; trocar o corpo por
@@ -164,7 +165,7 @@ export function vinculosTipo(tipoId: string): MngTipoVinculos {
   const beneficiarios = ativos.reduce((n, p) => n + p.clientesRecorrentes, 0)
   return {
     ativos: ativos.length,
-    emAnalise: ps.filter((p) => p.status === 'para-analise' || p.status === 'em-analise' || p.status === 'requer-ajuste').length,
+    emAnalise: ps.filter((p) => p.status === 'para-analise' || p.status === 'em-analise' || p.status === 'requer-ajuste' || p.status === 'entrevista').length,
     outros: ps.filter((p) => p.status === 'reprovado' || p.status === 'inativo').length,
     beneficiarios,
     sessoesAgendadas: beneficiarios,
@@ -184,20 +185,58 @@ export type MngGraduacaoUso = MngGraduacao & { tipos: { id: string; nome: string
 /** Status em que a análise ainda pode ser editada. */
 const EDITAVEL: MngProfStatus[] = ['para-analise', 'em-analise']
 
-/** Itens que verificamos em cada cadastro (empresa só quando já tem CNPJ). */
-export const itensVerificacao = (d: MngProfissionalDetalhe): MngVerifItem[] =>
-  d.cadastro.temCnpj ? ['identidade', 'habilitacao', 'experiencia', 'empresa'] : ['identidade', 'habilitacao', 'experiencia']
+/** A empresa veio depois da aprovação (aprovado sem CNPJ): ela é conferida
+   à parte, e a análise do cadastro fica sem o grupo da empresa. */
+export const empresaDepois = (d: MngProfissionalDetalhe) =>
+  Boolean(d.analiseEmpresa.enviadaEm) || d.status === 'aprovado' || d.status === 'validacao' || d.status === 'validacao-ajuste'
 
-export const VERIF_ITEM_LABEL: Record<MngVerifItem, string> = {
-  identidade: 'Identidade', habilitacao: 'Habilitação', experiencia: 'Experiência', empresa: 'Empresa (PJ)',
+/** Grupos verificados. Cadastro: tudo, e a empresa (com os dados bancários)
+   só para quem já tinha CNPJ. Fase da empresa: só a empresa. */
+export const itensVerificacao = (d: MngProfissionalDetalhe): GrupoVerif[] => {
+  if (d.fase === 'empresa') return ['empresa']
+  const base: GrupoVerif[] = ['identidade', 'habilitacao', 'experiencia', 'perfil-publico', 'disponibilidade', 'video']
+  return d.cadastro.temCnpj && !empresaDepois(d) ? [...base, 'empresa'] : base
 }
+
+export const VERIF_ITEM_LABEL: Record<GrupoVerif, string> = {
+  identidade: 'Identidade', habilitacao: 'Habilitação', experiencia: 'Experiência', 'perfil-publico': 'Perfil público',
+  disponibilidade: 'Disponibilidade', video: 'Vídeo de apresentação', empresa: 'Empresa e dados bancários',
+}
+
+/** Status em que cada fase pode ser analisada. */
+const EDITAVEL_FASE = (fase: FaseAnalise = 'habilitacao'): MngProfStatus[] => (fase === 'empresa' ? ['validacao'] : EDITAVEL)
+const analiseFase = (id: string, fase: FaseAnalise = 'habilitacao') => (fase === 'empresa' ? analiseEmpresaDe(id) : analiseDe(id))
+/** Detalhe com a análise da fase em exibição. */
+export const comFase = (d: MngProfissionalDetalhe, fase: FaseAnalise): MngProfissionalDetalhe =>
+  fase === 'empresa' ? { ...d, analise: d.analiseEmpresa, fase } : { ...d, fase }
 
 /** O que falta para poder aprovar. Vazio = pode aprovar. */
-export function pendenciasAprovacao(d: MngProfissionalDetalhe): string[] {
-  const falta = itensVerificacao(d).filter((i) => d.analise.itens[i].status !== 'verificado').map((i) => `verificar ${VERIF_ITEM_LABEL[i].charAt(0).toLowerCase()}${VERIF_ITEM_LABEL[i].slice(1)}`)
-  if (d.analise.entrevista.status !== 'realizada') falta.push('registrar a entrevista realizada')
+/** O que falta para concluir a revisão do cadastro (e liberar a decisão):
+   todos os grupos verificados e nenhuma correção do profissional por conferir.
+   Vazio = revisão concluída. */
+export function pendenciasRevisao(d: MngProfissionalDetalhe): string[] {
+  const falta = itensVerificacao(d).filter((i) => d.analise.itens[i]?.status !== 'verificado').map((i) => `verificar ${VERIF_ITEM_LABEL[i].charAt(0).toLowerCase()}${VERIF_ITEM_LABEL[i].slice(1)}`)
+  const conferir = d.analise.pendencias.filter((p) => p.status === 'respondida').length
+  if (conferir) falta.push(conferir === 1 ? 'conferir 1 correção do profissional' : `conferir ${conferir} correções do profissional`)
   return falta
 }
+/** Para aprovar o cadastro: revisão concluída e nenhuma pendência de campo em aberto. */
+export function pendenciasAprovacao(d: MngProfissionalDetalhe): string[] {
+  const falta = pendenciasRevisao(d)
+  const abertas = d.analise.pendencias.filter(pendenciaEmAberto).length
+  if (abertas) falta.push(abertas === 1 ? 'resolver 1 pendência de campo' : `resolver ${abertas} pendências de campo`)
+  return falta
+}
+
+/** Situação exibida: "requer ajuste" com o prazo vencido aparece como expirado. */
+export function statusAtual<T extends MngProfissional>(p: T): T {
+  if (p.status !== 'requer-ajuste') return p
+  return rodadaExpirada(rodadaAtual(analiseDe(p.id).rodadas), MNG_TODAY) ? { ...p, status: 'expirado' } : p
+}
+
+let seqPend = 100
+const novoEmail = (template: EmailEnviado['template'], em: string, extra: Partial<EmailEnviado> = {}): EmailEnviado =>
+  ({ id: `em-${++seqPend}`, template, em, ...extra })
 
 export const mngProfissionalService = {
   tipos: async (): Promise<MngTipoComVinculos[]> => { await delay(rand(250, 500)); return mngTiposProfissional.map((t) => ({ ...t, vinculos: vinculosTipo(t.id) })) },
@@ -242,51 +281,106 @@ export const mngProfissionalService = {
     return { ok: true }
   },
   tipo: async (id: string): Promise<MngTipoProfissional | undefined> => { await delay(rand(200, 400)); return mngTiposProfissional.find((t) => t.id === id) },
-  list: async (): Promise<MngProfissional[]> => { await delay(rand(300, 650)); return mngProfissionais },
-  get: async (id: string): Promise<MngProfissionalDetalhe | undefined> => { await delay(rand(300, 600)); return mngProfissionalDetalhe(id) },
-  /** Aprovar / devolver para análise / reprovar cadastro (RF-YN-03.5). */
-  /** Marca um item do checklist (verificação manual). Para análise → em análise. */
-  verificar: async (id: string, item: MngVerifItem, status: MngVerifStatus, obs?: string): Promise<{ ok: boolean }> => {
-    await delay(rand(200, 400))
+  list: async (): Promise<MngProfissional[]> => { await delay(rand(300, 650)); return mngProfissionais.map(statusAtual) },
+  get: async (id: string): Promise<MngProfissionalDetalhe | undefined> => {
+    await delay(rand(300, 600))
+    const d = mngProfissionalDetalhe(id)
+    return d && statusAtual(d)
+  },
+  /** Registra uma pendência num campo (rascunho até devolver para ajuste). */
+  pendenciar: async (id: string, e: { secao: PendenciaCadastro['secao']; alvo: string; campo: MngCampoCadastro; valorInformado: PendenciaCadastro['valorInformado']; pedido: string }, fase?: FaseAnalise): Promise<{ ok: boolean }> => {
+    await delay(rand(150, 300))
     const p = mngProfissionais.find((x) => x.id === id)
-    if (!p || !EDITAVEL.includes(p.status)) return { ok: false }
-    analiseDe(id).itens[item] = { status, obs: obs?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }
+    if (!p || !EDITAVEL_FASE(fase).includes(p.status) || !e.pedido.trim()) return { ok: false }
+    const a = analiseFase(id, fase)
+    // Um campo tem no máximo uma pendência em aberto.
+    if (a.pendencias.some((x) => x.alvo === e.alvo && pendenciaEmAberto(x))) return { ok: false }
+    a.pendencias = [...a.pendencias, { ...e, pedido: e.pedido.trim(), id: `pd-${++seqPend}`, rodada: a.rodadas.length + 1, status: 'rascunho', por: USUARIO_MANAGER, em: MNG_TODAY }]
     if (p.status === 'para-analise') p.status = 'em-analise'
     return { ok: true }
   },
-  /** Registra a entrevista (agendada por fora no MVP). Para análise → em análise. */
+  /** Edita o pedido (rascunho) ou remove a pendência antes de enviar. */
+  editarPendencia: async (id: string, pid: string, pedido: string | null, fase?: FaseAnalise): Promise<{ ok: boolean }> => {
+    await delay(rand(150, 300))
+    const a = analiseFase(id, fase)
+    const x = a.pendencias.find((y) => y.id === pid)
+    if (!x || x.status !== 'rascunho') return { ok: false }
+    a.pendencias = pedido === null ? a.pendencias.filter((y) => y.id !== pid) : a.pendencias.map((y) => (y.id === pid ? { ...y, pedido: pedido.trim() } : y))
+    return { ok: true }
+  },
+  /** Confere a correção: aceitar resolve; manter abre uma nova pendência
+     (rascunho da próxima rodada) sobre o valor corrigido. */
+  conferirPendencia: async (id: string, pid: string, acao: 'aceitar' | 'manter', novoPedido?: string, fase?: FaseAnalise): Promise<{ ok: boolean }> => {
+    await delay(rand(150, 300))
+    const a = analiseFase(id, fase)
+    const x = a.pendencias.find((y) => y.id === pid)
+    if (!x || x.status !== 'respondida') return { ok: false }
+    if (acao === 'manter' && !novoPedido?.trim()) return { ok: false }
+    a.pendencias = a.pendencias.map((y) => (y.id === pid ? { ...y, status: acao === 'aceitar' ? 'aceita' : 'mantida' } : y))
+    if (acao === 'manter') {
+      a.pendencias.push({ ...x, id: `pd-${++seqPend}`, rodada: a.rodadas.length + 1, status: 'rascunho', valorInformado: x.resposta?.valor, resposta: undefined, pedido: novoPedido!.trim(), por: USUARIO_MANAGER, em: MNG_TODAY })
+    }
+    return { ok: true }
+  },
+  /** Aprovar / devolver para análise / reprovar cadastro (RF-YN-03.5). */
+  /** Marca um item do checklist (verificação manual). Para análise → em análise. */
+  verificar: async (id: string, item: GrupoVerif, status: MngVerifStatus, obs?: string, fase?: FaseAnalise): Promise<{ ok: boolean }> => {
+    await delay(rand(200, 400))
+    const p = mngProfissionais.find((x) => x.id === id)
+    if (!p || !EDITAVEL_FASE(fase).includes(p.status)) return { ok: false }
+    analiseFase(id, fase).itens[item] = { status, obs: obs?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }
+    if (p.status === 'para-analise') p.status = 'em-analise'
+    return { ok: true }
+  },
+  /** Registra a entrevista (agendada por fora no MVP) — etapa depois de o cadastro ser aprovado. */
   salvarEntrevista: async (id: string, e: MngEntrevista): Promise<{ ok: boolean }> => {
     await delay(rand(250, 450))
     const p = mngProfissionais.find((x) => x.id === id)
-    if (!p || !EDITAVEL.includes(p.status)) return { ok: false }
+    if (!p || p.status !== 'entrevista') return { ok: false }
     analiseDe(id).entrevista = { ...e, parecer: e.parecer?.trim() || undefined, por: USUARIO_MANAGER }
-    if (p.status === 'para-analise') p.status = 'em-analise'
     return { ok: true }
   },
   /** Decisão da análise. Aprovar exige checklist verificado e entrevista
      realizada; devolver e reprovar exigem motivo. Aprovado sem CNPJ fica
      aguardando a empresa para começar a atender. */
-  decidir: async (id: string, tipo: MngDecisaoCadastro['tipo'], motivo?: string): Promise<{ ok: true } | { ok: false; erro: string }> => {
+  decidir: async (id: string, tipo: MngDecisaoCadastro['tipo'], motivo?: string, fase?: FaseAnalise): Promise<{ ok: true } | { ok: false; erro: string }> => {
     await delay(rand(300, 600))
     const p = mngProfissionais.find((x) => x.id === id)
-    const d = mngProfissionalDetalhe(id)
-    if (!p || !d) return { ok: false, erro: 'Profissional não encontrado.' }
-    if ((tipo === 'ajuste' || tipo === 'reprovar') && !motivo?.trim()) return { ok: false, erro: 'Informe o motivo.' }
-    if (tipo === 'aprovar') {
+    const d0 = mngProfissionalDetalhe(id)
+    if (!p || !d0) return { ok: false, erro: 'Profissional não encontrado.' }
+    if (tipo === 'reprovar' && !motivo?.trim()) return { ok: false, erro: 'Informe o motivo.' }
+    if (fase === 'empresa') return decidirEmpresa(p, comFase(d0, 'empresa'), tipo, motivo)
+    const d = statusAtual(d0)
+    if (tipo === 'aprovar-cadastro') {
       const falta = pendenciasAprovacao(d)
       if (falta.length) return { ok: false, erro: `Falta: ${falta.join('; ')}.` }
     }
+    if (tipo === 'aprovar') {
+      const e = d.analise.entrevista
+      if (d.status !== 'entrevista') return { ok: false, erro: 'Aprove o cadastro e faça a entrevista antes.' }
+      if (e.status !== 'realizada' || e.recomendacao !== 'favoravel') return { ok: false, erro: 'Registre a entrevista realizada, com recomendação favorável.' }
+    }
     const a = analiseDe(id)
+    const rascunhos = a.pendencias.filter((x) => x.status === 'rascunho')
+    if (tipo === 'ajuste') {
+      if (!rascunhos.length) return { ok: false, erro: 'Pendencie ao menos um campo antes de devolver.' }
+      if (a.pendencias.some((x) => x.status === 'respondida')) return { ok: false, erro: 'Confira os ajustes recebidos antes de abrir outra rodada.' }
+      // Nova rodada: as pendências em rascunho são enviadas, com prazo e lembretes.
+      const numero = a.rodadas.length + 1
+      a.rodadas = [...a.rodadas, { numero, enviadaEm: MNG_TODAY, prazo: somaDiasAjuste(MNG_TODAY, PRAZO_AJUSTE_DIAS), mensagem: motivo?.trim() || undefined, por: USUARIO_MANAGER }]
+      a.pendencias = a.pendencias.map((x) => (x.status === 'rascunho' ? { ...x, rodada: numero, status: 'aberta' } : x))
+      a.emails = [...a.emails, novoEmail('ajuste-solicitado', MNG_TODAY, { rodada: numero }),
+        ...LEMBRETES_AJUSTE_DIAS.map((dia) => novoEmail('lembrete-ajuste', somaDiasAjuste(MNG_TODAY, dia), { rodada: numero, agendado: true }))]
+    }
+    // Aprovado com empresa: habilitado. Sem empresa: aguarda a empresa para começar a atender.
+    const semEmpresa = !d.cadastro.temCnpj
+    if (tipo === 'aprovar') a.emails = [...a.emails, novoEmail(semEmpresa ? 'aguardando-empresa' : 'cadastro-aprovado', MNG_TODAY)]
+    if (tipo === 'reprovar') {
+      // Reprovar encerra a rodada aberta: lembretes futuros são cancelados.
+      a.emails = [...a.emails.map((e) => (e.agendado && !e.cancelado ? { ...e, cancelado: true } : e)), novoEmail('cadastro-reprovado', MNG_TODAY)]
+    }
     a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }]
-    p.status = tipo === 'aprovar' ? 'aprovado' : tipo === 'ajuste' ? 'requer-ajuste' : tipo === 'reprovar' ? 'reprovado' : 'em-analise'
-    return { ok: true }
-  },
-  /** Registra a empresa de um aprovado que ainda não tinha CNPJ. */
-  confirmarEmpresa: async (id: string, dados: { cnpj: string; razaoSocial: string; cartaoCnpj: string }): Promise<{ ok: boolean }> => {
-    await delay(rand(300, 500))
-    const a = analiseDe(id)
-    a.empresaConfirmada = { ...dados, por: USUARIO_MANAGER, em: MNG_TODAY }
-    a.itens.empresa = { status: 'verificado', obs: 'Empresa aberta depois da aprovação.', por: USUARIO_MANAGER, em: MNG_TODAY }
+    p.status = tipo === 'aprovar' ? (semEmpresa ? 'aprovado' : 'ativo') : tipo === 'aprovar-cadastro' ? 'entrevista' : tipo === 'ajuste' ? 'requer-ajuste' : tipo === 'reprovar' ? 'reprovado' : 'em-analise'
     return { ok: true }
   },
   /** Exclusão física — só para tipo sem nenhum vínculo (ponto 2). Com vínculos, o caminho é arquivar. */
@@ -358,6 +452,34 @@ export const mngProfissionalService = {
   },
 }
 
+/** Conferência da empresa enviada depois da aprovação: habilitar (ativo),
+   devolver para ajuste (validacao-ajuste, com rodada de 15 dias) ou reprovar. */
+function decidirEmpresa(p: MngProfissional, d: MngProfissionalDetalhe, tipo: MngDecisaoCadastro['tipo'], motivo?: string): { ok: true } | { ok: false; erro: string } {
+  if (p.status !== 'validacao') return { ok: false, erro: 'A empresa não está aguardando a conferência.' }
+  const a = analiseEmpresaDe(p.id)
+  if (tipo === 'aprovar') {
+    const falta = pendenciasAprovacao(d)
+    if (falta.length) return { ok: false, erro: `Falta: ${falta.join('; ')}.` }
+    a.emails = [...a.emails, novoEmail('empresa-validada', MNG_TODAY)]
+    p.status = 'ativo'
+  } else if (tipo === 'ajuste') {
+    const rascunhos = a.pendencias.filter((x) => x.status === 'rascunho')
+    if (!rascunhos.length) return { ok: false, erro: 'Pendencie ao menos um campo antes de devolver.' }
+    if (a.pendencias.some((x) => x.status === 'respondida')) return { ok: false, erro: 'Confira os ajustes recebidos antes de abrir outra rodada.' }
+    const numero = a.rodadas.length + 1
+    a.rodadas = [...a.rodadas, { numero, enviadaEm: MNG_TODAY, prazo: somaDiasAjuste(MNG_TODAY, PRAZO_AJUSTE_DIAS), mensagem: motivo?.trim() || undefined, por: USUARIO_MANAGER }]
+    a.pendencias = a.pendencias.map((x) => (x.status === 'rascunho' ? { ...x, rodada: numero, status: 'aberta' } : x))
+    a.emails = [...a.emails, novoEmail('ajuste-solicitado', MNG_TODAY, { rodada: numero }),
+      ...LEMBRETES_AJUSTE_DIAS.map((dia) => novoEmail('lembrete-ajuste', somaDiasAjuste(MNG_TODAY, dia), { rodada: numero, agendado: true }))]
+    p.status = 'validacao-ajuste'
+  } else if (tipo === 'reprovar') {
+    a.emails = [...a.emails.map((e) => (e.agendado && !e.cancelado ? { ...e, cancelado: true } : e)), novoEmail('cadastro-reprovado', MNG_TODAY)]
+    p.status = 'reprovado'
+  } else return { ok: false, erro: 'Decisão inválida nesta fase.' }
+  a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }]
+  return { ok: true }
+}
+
 /* Convites de profissionais (Manager → e-mail com link de cadastro). */
 export const CONVITE_VALIDADE_DIAS = 7
 const somaDias = (iso: string, dias: number) => {
@@ -380,8 +502,8 @@ export const mngConviteProfissionalService = {
     await delay(rand(400, 700))
     const email = normEmail(input.email)
     if (mngProfissionais.some((p) => normEmail(p.email) === email)) return { ok: false, erro: 'Já existe um profissional cadastrado com este e-mail.' }
-    const aberto = mngConvitesProfissional.map(comStatusAtual).find((c) => normEmail(c.email) === email && c.status === 'pendente')
-    if (aberto) return { ok: false, erro: 'Já existe um convite em aberto para este e-mail. Reenvie pela lista de convites.' }
+    const aberto = mngConvitesProfissional.map(comStatusAtual).find((c) => normEmail(c.email) === email && (c.status === 'pendente' || c.status === 'em-cadastro'))
+    if (aberto) return { ok: false, erro: aberto.status === 'em-cadastro' ? 'Este profissional já está preenchendo o cadastro. Envie um lembrete pela aba Convidados.' : 'Já existe um convite em aberto para este e-mail. Reenvie pela aba Convidados.' }
     const tipo = mngTiposProfissional.find((t) => t.id === input.tipo)
     if (!tipo || tipo.status !== 'ativo') return { ok: false, erro: 'Este tipo de profissional não está ativo.' }
     const convite: MngConviteProfissional = {
@@ -395,8 +517,16 @@ export const mngConviteProfissionalService = {
   reenviar: async (id: string): Promise<{ ok: boolean }> => {
     await delay(rand(300, 600))
     const c = mngConvitesProfissional.find((x) => x.id === id)
-    if (!c || c.status === 'cadastrado') return { ok: false }
+    if (!c || c.status === 'cadastrado' || c.status === 'em-cadastro') return { ok: false }
     c.status = 'pendente'; c.enviadoEm = MNG_TODAY; c.expiraEm = somaDias(MNG_TODAY, CONVITE_VALIDADE_DIAS)
+    return { ok: true }
+  },
+  /** Lembrete a quem criou a conta e ainda não enviou o cadastro. */
+  lembrar: async (id: string): Promise<{ ok: boolean }> => {
+    await delay(rand(300, 600))
+    const c = mngConvitesProfissional.find((x) => x.id === id)
+    if (!c || c.status !== 'em-cadastro') return { ok: false }
+    c.lembreteEm = MNG_TODAY
     return { ok: true }
   },
   /** Cancela um convite — o link deixa de funcionar. */

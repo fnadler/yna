@@ -15,6 +15,8 @@ import type {
   MngProfissionalDetalhe,
 } from '../types'
 import { proCadastroDemo } from './proMock'
+import { camposDocumentoIdentidade, camposExperiencia, camposHabilitacao, mngTiposProfissional as tiposProf } from './tiposProfissional'
+import type { PendenciaCadastro } from '../types'
 
 /* Dados mockados do Manager / Backoffice YNA (Fluxo 4). Isolados dos demais
    perfis. Para a API real, ver src/services/mng.ts. */
@@ -257,8 +259,15 @@ export const mngProfissionais: MngProfissional[] = [
   { id: 'p-2', nome: 'André Fontes', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 04/094112', uf: 'MG', email: 'andre@ex.com', status: 'ativo', initials: 'AF', palette: 'pink', linhasTeoricas: ['TCC', 'ACT'], clientesRecorrentes: 12, sessoesRealizadas: 156, qualidadeGeral: 88, avaliacao: 4.7 },
   { id: 'p-5', nome: 'Sofia Prado', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/143902', uf: 'SP', email: 'sofia@ex.com', status: 'ativo', initials: 'SP', palette: 'pink', linhasTeoricas: ['Integrativa'], clientesRecorrentes: 9, sessoesRealizadas: 98, qualidadeGeral: 90, avaliacao: 4.8 },
   { id: 'p-3', nome: 'Beatriz Nunes', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 05/201880', uf: 'RJ', email: 'beatriz@ex.com', status: 'para-analise', initials: 'BN', palette: 'yellow', linhasTeoricas: ['Psicanálise'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
-  { id: 'p-8', nome: 'Lucas Moreira', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 07/090233', uf: 'RS', email: 'lucas@ex.com', status: 'para-analise', initials: 'LM', palette: 'lavender', linhasTeoricas: ['Gestalt'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-8', nome: 'Lucas Moreira', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 07/090233', uf: 'RS', email: 'lucas@ex.com', status: 'entrevista', initials: 'LM', palette: 'lavender', linhasTeoricas: ['Gestalt'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-4', nome: 'Carlos Vidal', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 08/077231', uf: 'PR', email: 'carlos@ex.com', status: 'em-analise', initials: 'CV', palette: 'lavender', linhasTeoricas: ['Sistêmica'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-9', nome: 'Helena Duarte', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/155210', uf: 'SP', email: 'helena.duarte@ex.com', status: 'requer-ajuste', initials: 'HD', palette: 'pink', linhasTeoricas: ['ACT'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-10', nome: 'Bruno Lacerda', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 08/102334', uf: 'PR', email: 'bruno.lacerda@ex.com', status: 'em-analise', initials: 'BL', palette: 'lavender', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-11', nome: 'Marina Teixeira', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 05/188761', uf: 'RJ', email: 'marina.teixeira@ex.com', status: 'requer-ajuste', initials: 'MT', palette: 'yellow', linhasTeoricas: ['Humanista'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-12', nome: 'Camila Nogueira', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/162045', uf: 'SP', email: 'camila.nogueira@ex.com', status: 'validacao', initials: 'CN', palette: 'pink', linhasTeoricas: ['TCC', 'ACT'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-13', nome: 'Diego Martins', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/171230', uf: 'SP', email: 'diego.martins@ex.com', status: 'validacao-ajuste', initials: 'DM', palette: 'lavender', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-14', nome: 'Larissa Campos', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 04/098871', uf: 'MG', email: 'larissa.campos@ex.com', status: 'aprovado', initials: 'LC', palette: 'yellow', linhasTeoricas: ['Psicanálise'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-15', nome: 'Paula Rezende', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/165402', uf: 'SP', email: 'paula.rezende@ex.com', status: 'reprovado', initials: 'PR', palette: 'pink', linhasTeoricas: ['Humanista'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-7', nome: 'Tiago Mota', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 04/061200', uf: 'MG', email: 'tiago@ex.com', status: 'reprovado', initials: 'TM', palette: 'yellow', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-6', nome: 'Rafael Dias', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 09/051220', uf: 'PE', email: 'rafael@ex.com', status: 'inativo', initials: 'RD', palette: 'yellow', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 63, qualidadeGeral: 82, avaliacao: 4.5 },
 ]
@@ -271,6 +280,9 @@ export const mngConvitesProfissional: MngConviteProfissional[] = [
   { id: 'cv-3', nome: 'Carlos Vidal', email: 'carlos@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'cadastrado', enviadoEm: '2026-06-05', expiraEm: '2026-06-12', convidadoPor: 'Adriana Küster', cadastradoEm: '2026-06-09', profissionalId: 'p-4' },
   { id: 'cv-4', nome: 'Juliana Castro', email: 'juliana.castro@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-24', expiraEm: '2026-07-01', convidadoPor: 'Adriana Küster' },
   { id: 'cv-5', nome: 'Pedro Henrique Alves', email: 'pedro.alves@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-22', expiraEm: '2026-06-29', convidadoPor: 'Fernanda Rocha' },
+  // Criaram a conta e estão preenchendo o cadastro (ainda não enviaram).
+  { id: 'cv-7', nome: 'Gabriel Rocha', email: 'gabriel.rocha@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-18', expiraEm: '2026-06-25', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-06-19', etapaCadastro: 3, ultimoAcessoEm: '2026-06-24' },
+  { id: 'cv-8', nome: 'Patrícia Moura', email: 'patricia.moura@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-08', expiraEm: '2026-06-15', convidadoPor: 'Fernanda Rocha', contaCriadaEm: '2026-06-09', etapaCadastro: 6, ultimoAcessoEm: '2026-06-12', lembreteEm: '2026-06-19' },
   { id: 'cv-6', nome: 'Renata Siqueira', email: 'renata.s@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-11', expiraEm: '2026-06-18', convidadoPor: 'Adriana Küster' },
 ]
 
@@ -284,7 +296,7 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
   const grad = { nome: p.nome, curso: str('grad-curso'), instituicao: str('grad-instituicao'), conclusao: str('grad-conclusao') }
   const razao = `${p.initials} Psicologia Ltda.`
   Object.assign(perfil, {
-    genero: ['p-1', 'p-3', 'p-5'].includes(p.id) ? 'Feminino' : 'Masculino',
+    genero: ['p-1', 'p-3', 'p-5', 'p-9', 'p-11', 'p-12', 'p-14', 'p-15'].includes(p.id) ? 'Feminino' : 'Masculino',
     'id-documento-tipo': 'CNH',
     'id-documento': docIdentidadeFrente('CNH', pessoa),
     'id-documento-verso': docIdentidadeVerso('CNH', pessoa),
@@ -297,13 +309,17 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
     'grad-diploma-verso': diplomaVerso(grad),
     'exp-curriculo': curriculo({ nome: p.nome, curso: grad.curso, instituicao: grad.instituicao }),
   })
-  const semCnpj = p.id === 'p-8' // Lucas ainda não tem CNPJ — caso "aprovado, aguardando empresa".
+  // Lucas e Larissa ainda não têm empresa: Lucas está em entrevista; Larissa foi aprovada e a YNA aguarda a empresa.
+  const semCnpj = p.id === 'p-8' || p.id === 'p-14'
   return {
     ...demo, nomeCompleto: p.nome, email: p.email, perfil,
+    instagram: `@${p.nome.split(' ')[0].toLowerCase()}.psi`, pixChave: `financeiro@${p.initials.toLowerCase()}psicologia.com.br`,
     formacoes: demo.formacoes.map((f) => ({ ...f, comprovante: f.emAndamento ? undefined : certificadoCurso({ nome: p.nome, curso: f.curso, instituicao: f.instituicao, fim: f.fim }) })),
     ...(semCnpj
       ? { temCnpj: false, cnpj: '', razaoSocial: '', cartaoCnpj: undefined }
       : { razaoSocial: razao, cartaoCnpj: cartaoCnpj({ cnpj: demo.cnpj, razao, nome: p.nome }) }),
+    // O vídeo de apresentação faz parte do cadastro.
+    videoApresentacao: { nome: `apresentacao-${p.nome.split(' ')[0].toLowerCase()}.mp4`, duracao: p.id === 'p-3' ? 41 : 84 },
   }
 }
 
@@ -312,7 +328,7 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
 for (const p of mngProfissionais) p.fotoUrl ??= `/images/profissionais/${p.id}.jpg`
 
 const detalheBase = (p: MngProfissional): MngProfissionalDetalhe => ({
-  ...p, crpUf: p.uf, analise: analiseDe(p.id),
+  ...p, crpUf: p.uf, analise: analiseDe(p.id), analiseEmpresa: analiseEmpresaDe(p.id),
   bio: 'Psicóloga clínica com foco em ansiedade e processos de transição de carreira. Abordagem integrativa.',
   formacao: ['Graduação em Psicologia — USP', 'Especialização em TCC — PUC'],
   cnpj: '48.902.115/0001-20', banco: 'Nubank · Ag. 0001 · CC 88213-4',
@@ -328,20 +344,25 @@ export const mngProfissionalDetalhe = (id: string): MngProfissionalDetalhe | und
 }
 
 export const PROF_STATUS_LABEL: Record<MngProfissional['status'], string> = {
-  ativo: 'Ativo', 'para-analise': 'Para análise', 'em-analise': 'Em análise', 'requer-ajuste': 'Requer ajuste',
-  aprovado: 'Aprovado', reprovado: 'Reprovado', inativo: 'Inativo',
+  ativo: 'Ativo', 'para-analise': 'Para análise', 'em-analise': 'Em análise', 'requer-ajuste': 'Aguardando ajuste', expirado: 'Ajuste expirado', entrevista: 'Em entrevista',
+  aprovado: 'Aguardando empresa', validacao: 'Empresa para conferir', 'validacao-ajuste': 'Ajuste na empresa', reprovado: 'Reprovado', inativo: 'Inativo',
 }
 
 export const PROF_STATUS_TONE: Record<MngProfissional['status'], 'success' | 'primary' | 'warning' | 'danger' | 'neutral'> = {
-  ativo: 'success', 'para-analise': 'primary', 'em-analise': 'warning', 'requer-ajuste': 'warning',
-  aprovado: 'primary', reprovado: 'danger', inativo: 'neutral',
+  ativo: 'success', 'para-analise': 'primary', 'em-analise': 'warning', 'requer-ajuste': 'warning', expirado: 'neutral', entrevista: 'primary', validacao: 'primary', 'validacao-ajuste': 'warning',
+  aprovado: 'neutral', reprovado: 'danger', inativo: 'neutral',
 }
 
 /** Análises dos cadastros (persistem entre leituras do detalhe no protótipo). */
+const GRUPOS = ['identidade', 'habilitacao', 'experiencia', 'perfil-publico', 'disponibilidade', 'video', 'empresa'] as const
+const itensCom = (status: 'pendente' | 'verificado', por?: string, em?: string) => Object.fromEntries(GRUPOS.map((g) => [g, { status, por, em }]))
 const analiseVazia = (): MngAnaliseCadastro => ({
-  itens: { identidade: { status: 'pendente' }, habilitacao: { status: 'pendente' }, experiencia: { status: 'pendente' }, empresa: { status: 'pendente' } },
+  itens: itensCom('pendente'),
   entrevista: { status: 'a-agendar' },
   decisoes: [],
+  pendencias: [],
+  rodadas: [],
+  emails: [],
 })
 export const mngAnalises: Record<string, MngAnaliseCadastro> = {
   // Carlos (em análise): identidade e habilitação conferidas, entrevista marcada.
@@ -349,17 +370,161 @@ export const mngAnalises: Record<string, MngAnaliseCadastro> = {
     itens: {
       identidade: { status: 'verificado', por: 'Adriana Küster', em: '2026-06-24' },
       habilitacao: { status: 'verificado', por: 'Adriana Küster', em: '2026-06-24', obs: 'Registro ativo no Cadastro Nacional do CFP desde 03/2016.' },
-      experiencia: { status: 'pendente' },
+      experiencia: { status: 'pendente' }, 'perfil-publico': { status: 'pendente' }, disponibilidade: { status: 'pendente' }, video: { status: 'pendente' },
       empresa: { status: 'pendente' },
     },
-    entrevista: { status: 'agendada', data: '2026-06-29', por: 'Adriana Küster' },
-    decisoes: [],
+    entrevista: { status: 'a-agendar' },
+    decisoes: [], pendencias: [], rodadas: [], emails: [],
+  },
+  // Camila: aprovada sem empresa (cadastro + entrevista); enviou a empresa depois.
+  'p-12': {
+    itens: { ...itensCom('verificado', 'Adriana Küster', '2026-06-10'), empresa: { status: 'pendente' } },
+    entrevista: { status: 'realizada', data: '2026-06-17', hora: '10:00', recomendacao: 'favoravel', parecer: 'Ótima comunicação e experiência consistente com adultos e casais.', por: 'Adriana Küster' },
+    decisoes: [
+      { tipo: 'aprovar-cadastro', por: 'Adriana Küster', em: '2026-06-10' },
+      { tipo: 'aprovar', por: 'Adriana Küster', em: '2026-06-18' },
+    ],
+    pendencias: [], rodadas: [],
+    emails: [{ id: 'em-12-1', template: 'aguardando-empresa', em: '2026-06-18' }],
+  },
+  // Lucas: cadastro aprovado (sem CNPJ ainda), entrevista agendada.
+  'p-8': {
+    itens: { ...itensCom('verificado', 'Fernanda Rocha', '2026-06-23'), empresa: { status: 'pendente' } },
+    entrevista: { status: 'agendada', data: '2026-06-29', hora: '14:00', por: 'Fernanda Rocha' },
+    decisoes: [{ tipo: 'aprovar-cadastro', por: 'Fernanda Rocha', em: '2026-06-23' }],
+    pendencias: [], rodadas: [], emails: [],
   },
   // Tiago (reprovado).
   'p-7': {
     ...analiseVazia(),
     itens: { ...analiseVazia().itens, habilitacao: { status: 'divergente', obs: 'Registro consta como cancelado no CRP 04.', por: 'Fernanda Rocha', em: '2026-06-18' } },
     decisoes: [{ tipo: 'reprovar', motivo: 'Registro no CRP cancelado — não atende ao requisito de habilitação.', por: 'Fernanda Rocha', em: '2026-06-18' }],
+    emails: [{ id: 'em-7-1', template: 'cadastro-reprovado', em: '2026-06-18', motivo: 'Registro no CRP cancelado — não atende ao requisito de habilitação.' }],
   },
 }
 export const analiseDe = (id: string): MngAnaliseCadastro => (mngAnalises[id] ??= analiseVazia())
+
+/** Conferência da empresa enviada depois da aprovação (só o grupo da empresa). */
+const analiseEmpresaVazia = (): MngAnaliseCadastro => ({
+  itens: { empresa: { status: 'pendente' } },
+  entrevista: { status: 'a-agendar' }, decisoes: [], pendencias: [], rodadas: [], emails: [],
+})
+export const mngAnalisesEmpresa: Record<string, MngAnaliseCadastro> = {}
+export const analiseEmpresaDe = (id: string): MngAnaliseCadastro => (mngAnalisesEmpresa[id] ??= analiseEmpresaVazia())
+
+/* ── Idas e vindas (exemplos) ──
+   Helena: aguardando ajuste (rodada 1, no prazo). Bruno: ajustes recebidos,
+   para conferir. Marina: prazo vencido (aparece como "Ajuste expirado"). */
+{
+  const tipo = tiposProf.find((t) => t.id === 'psicologo')!
+  const def = (id: string) => [...camposHabilitacao(tipo), ...camposExperiencia(), ...camposDocumentoIdentidade()].find((c) => c.id === id)!
+  const cad = (id: string) => mngProfissionalDetalhe(id)!.cadastro
+  const pend = (pid: string, prof: string, alvo: string, secao: PendenciaCadastro['secao'], pedido: string, extra: Partial<PendenciaCadastro> & { em: string }): PendenciaCadastro => {
+    const chave = alvo.split(':')[1]
+    const campo = alvo.startsWith('perfil:') ? def(chave) : { id: chave, label: 'Cartão CNPJ', tipo: 'file' as const, obrigatorio: true, visibilidade: 'interno' as const }
+    const c = cad(prof)
+    const valorInformado = alvo.startsWith('perfil:') ? c.perfil[chave] : c.cartaoCnpj
+    return { id: pid, rodada: 1, secao, alvo, campo, valorInformado, pedido, status: 'aberta', por: 'Adriana Küster', ...extra }
+  }
+
+  mngAnalises['p-9'] = {
+    // Grupos verificados com pendências: a selfie e a certidão seguem para correção.
+    itens: itensCom('verificado', 'Adriana Küster', '2026-06-19'),
+    entrevista: { status: 'a-agendar' },
+    decisoes: [{ tipo: 'ajuste', motivo: 'Faltam só dois itens para seguirmos para a entrevista.', por: 'Adriana Küster', em: '2026-06-19' }],
+    rodadas: [{ numero: 1, enviadaEm: '2026-06-19', prazo: '2026-07-04', mensagem: 'Faltam só dois itens para seguirmos para a entrevista.', por: 'Adriana Küster' }],
+    pendencias: [
+      pend('pd-9-1', 'p-9', 'perfil:id-selfie', 'identidade', 'A selfie ficou escura e não dá para comparar com a foto do documento. Tire uma nova selfie, de frente para a luz.', { em: '2026-06-19' }),
+      pend('pd-9-2', 'p-9', 'perfil:conselho-certidao', 'habilitacao', 'A certidão foi emitida há mais de 30 dias. Emita uma nova no site do CRP e envie aqui.', { em: '2026-06-19' }),
+    ],
+    emails: [
+      { id: 'em-9-1', template: 'ajuste-solicitado', em: '2026-06-19', rodada: 1 },
+      { id: 'em-9-2', template: 'lembrete-ajuste', em: '2026-06-26', rodada: 1 },
+      { id: 'em-9-3', template: 'lembrete-ajuste', em: '2026-07-03', rodada: 1, agendado: true },
+    ],
+  }
+
+  const novoCurriculo = curriculo({ nome: 'Bruno Lacerda', curso: 'Psicologia', instituicao: 'Universidade Federal do Paraná' })
+  mngAnalises['p-10'] = {
+    itens: { ...itensCom('verificado', 'Fernanda Rocha', '2026-06-12'), habilitacao: { status: 'pendente' }, experiencia: { status: 'pendente' } },
+    entrevista: { status: 'a-agendar' },
+    decisoes: [{ tipo: 'ajuste', por: 'Fernanda Rocha', em: '2026-06-12' }],
+    rodadas: [{ numero: 1, enviadaEm: '2026-06-12', prazo: '2026-06-27', por: 'Fernanda Rocha', respondidaEm: '2026-06-20', comentario: 'Corrigi a data e mandei o currículo atualizado. Obrigado pela paciência!' }],
+    pendencias: [
+      pend('pd-10-1', 'p-10', 'perfil:conselho-inscricao', 'habilitacao', 'A data de inscrição não confere com a que aparece na certidão. Confira e corrija.', {
+        em: '2026-06-12', status: 'respondida', resposta: { valor: '2016-03-03', comentario: 'Tinha digitado errado, a certidão mostra 03/03.', em: '2026-06-20' } }),
+      pend('pd-10-2', 'p-10', 'perfil:exp-curriculo', 'experiencia', 'O currículo não traz os períodos de cada experiência. Envie uma versão com as datas de início e fim.', {
+        em: '2026-06-12', status: 'respondida', resposta: { valor: novoCurriculo, em: '2026-06-20' } }),
+    ],
+    emails: [
+      { id: 'em-10-1', template: 'ajuste-solicitado', em: '2026-06-12', rodada: 1 },
+      { id: 'em-10-2', template: 'lembrete-ajuste', em: '2026-06-19', rodada: 1 },
+      { id: 'em-10-3', template: 'ajustes-recebidos', em: '2026-06-20', rodada: 1 },
+      { id: 'em-10-4', template: 'lembrete-ajuste', em: '2026-06-26', rodada: 1, agendado: true, cancelado: true },
+    ],
+  }
+
+  mngAnalises['p-11'] = {
+    itens: { ...itensCom('verificado', 'Adriana Küster', '2026-05-26'), experiencia: { status: 'pendente' }, empresa: { status: 'pendente' } },
+    entrevista: { status: 'a-agendar' },
+    decisoes: [{ tipo: 'ajuste', por: 'Adriana Küster', em: '2026-05-26' }],
+    rodadas: [{ numero: 1, enviadaEm: '2026-05-26', prazo: '2026-06-10', por: 'Adriana Küster' }],
+    pendencias: [
+      pend('pd-11-1', 'p-11', 'empresa:cartaoCnpj', 'empresa', 'O cartão CNPJ mostra a empresa como MEI. Para atender pela YNA, a empresa precisa ser ME ou outro porte. Envie o cartão atualizado.', { em: '2026-05-26' }),
+      pend('pd-11-2', 'p-11', 'perfil:exp-curriculo', 'experiencia', 'O arquivo do currículo não abre. Envie de novo, em PDF.', { em: '2026-05-26' }),
+    ],
+    emails: [
+      { id: 'em-11-1', template: 'ajuste-solicitado', em: '2026-05-26', rodada: 1 },
+      { id: 'em-11-2', template: 'lembrete-ajuste', em: '2026-06-02', rodada: 1 },
+      { id: 'em-11-3', template: 'lembrete-ajuste', em: '2026-06-09', rodada: 1 },
+      { id: 'em-11-4', template: 'prazo-expirado', em: '2026-06-11', rodada: 1 },
+    ],
+  }
+}
+
+/* ── Aprovados sem empresa (exemplos) ──
+   Larissa: aprovada, a YNA aguarda a empresa. Camila: enviou a empresa, para
+   validar. Diego: a YNA pediu ajustes na empresa (rodada 1). Paula: reprovada
+   depois da entrevista. */
+{
+  const aprovado = (id: string, aprovadoEm: string, por: string, template: 'aguardando-empresa' | 'cadastro-reprovado' = 'aguardando-empresa', motivo?: string) => {
+    const base = mngAnalises['p-12']
+    // Cadastro aprovado uma semana antes; entrevista na véspera da decisão.
+    const menos = (dias: number) => { const x = new Date(`${aprovadoEm}T12:00:00`); x.setDate(x.getDate() - dias); return x.toISOString().slice(0, 10) }
+    mngAnalises[id] = {
+      ...base,
+      itens: { ...itensCom('verificado', por, menos(7)), empresa: { status: 'pendente' } },
+      entrevista: motivo
+        ? { status: 'realizada', data: menos(1), hora: '16:00', recomendacao: 'desfavoravel', parecer: motivo, por }
+        : { ...base.entrevista, data: menos(1), por },
+      decisoes: [{ tipo: 'aprovar-cadastro', por, em: menos(7) }, motivo ? { tipo: 'reprovar', motivo, por, em: aprovadoEm } : { tipo: 'aprovar', por, em: aprovadoEm }],
+      emails: [{ id: `em-${id}-h`, template, em: aprovadoEm }],
+    }
+  }
+  aprovado('p-13', '2026-06-08', 'Fernanda Rocha')
+  aprovado('p-14', '2026-06-22', 'Adriana Küster')
+  aprovado('p-15', '2026-06-20', 'Adriana Küster', 'cadastro-reprovado',
+    'Na entrevista, mostrou pouca experiência com atendimento online e não tem disponibilidade real nos horários informados.')
+  // Larissa só cadastrou a empresa ainda: nada a validar.
+
+  mngAnalisesEmpresa['p-12'] = { ...analiseEmpresaDe('p-12'), enviadaEm: '2026-06-24' }
+
+  const d13 = mngProfissionalDetalhe('p-13')!
+  mngAnalisesEmpresa['p-13'] = {
+    ...analiseEmpresaDe('p-13'),
+    enviadaEm: '2026-06-15',
+    itens: { empresa: { status: 'verificado', por: 'Fernanda Rocha', em: '2026-06-16' } },
+    decisoes: [{ tipo: 'ajuste', motivo: 'Quase lá! Assim que a conta estiver certa, você fica habilitado.', por: 'Fernanda Rocha', em: '2026-06-16' }],
+    rodadas: [{ numero: 1, enviadaEm: '2026-06-16', prazo: '2026-07-01', mensagem: 'Quase lá! Assim que a conta estiver certa, você fica habilitado.', por: 'Fernanda Rocha' }],
+    pendencias: [
+      { id: 'pe-13-1', rodada: 1, secao: 'empresa', alvo: 'empresa:conta', campo: { id: 'conta', label: 'Conta com dígito', tipo: 'text', obrigatorio: true, visibilidade: 'interno' },
+        valorInformado: d13.cadastro.conta, status: 'aberta', por: 'Fernanda Rocha', em: '2026-06-16',
+        pedido: 'Esta conta está no seu CPF. Informe uma conta no nome da empresa: é para ela que a YNA faz os pagamentos.' },
+    ],
+    emails: [
+      { id: 'em-13-1', template: 'ajuste-solicitado', em: '2026-06-16', rodada: 1 },
+      { id: 'em-13-2', template: 'lembrete-ajuste', em: '2026-06-23', rodada: 1 },
+      { id: 'em-13-3', template: 'lembrete-ajuste', em: '2026-06-30', rodada: 1, agendado: true },
+    ],
+  }
+}

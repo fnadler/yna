@@ -1,7 +1,7 @@
 import type { ProCadastro, ProDisponibilidade, ProProfile, ProSession, ProntuarioEntry, ProBeneficiarioDetail } from '../types'
 
 /* Dados mockados do perfil Profissional. Na fase 2: onboarding (convite →
-   cadastro → ativação), análise do cadastro no Manager e a área logada com
+   cadastro → análise → empresa, se faltar), análise no Manager e a área logada com
    Perfil, Agenda e Configurações. */
 
 /** Cadastro completo de exemplo, nos mesmos 5 steps do fluxo do
@@ -11,7 +11,7 @@ export const proCadastroDemo: ProCadastro = {
   nomeCompleto: 'Mariana Lopes', cpf: '123.456.789-00', email: 'mariana@ex.com', telefone: '(11) 98812-4431', instagram: '@marilopes.psi',
   declaracoes: ['dec-horas', 'dec-ambiente', 'dec-equipamento', 'dec-entrevista'],
   temCnpj: true, cnpj: '48.902.115/0001-20', razaoSocial: 'ML Psicologia Ltda.', cartaoCnpj: 'cartao-cnpj.pdf', contratoSocial: 'contrato-social.pdf',
-  banco: 'Nubank (260)', agencia: '0001', conta: '88213-4', pixChave: 'contato@mlpsicologia.com.br',
+  banco: '260 · Nubank', agencia: '0001', conta: '88213-4', pixChave: 'contato@mlpsicologia.com.br',
   perfil: {
     c1: '06/128443',
     c2: 'SP',
@@ -52,7 +52,6 @@ export const proCadastroDemo: ProCadastro = {
     { id: 'c2', nome: 'Manejo de crises e risco', instituicao: 'YNA', inicio: '2023-02', fim: '', emAndamento: true },
   ],
   idiomas: [
-    { id: 'i1', idioma: 'Português', nivel: 'Nativo' },
     { id: 'i2', idioma: 'Inglês', nivel: 'Avançado' },
   ],
   disponibilidade: {
@@ -103,7 +102,8 @@ export const disponibilidadeInicial: ProDisponibilidade = {
 
 /* Opções de selects do cadastro. */
 export const PRO_NIVEIS_FORMACAO = ['Graduação', 'Pós-graduação', 'Especialização', 'Mestrado', 'Doutorado']
-export const PRO_IDIOMAS = ['Português', 'Inglês', 'Espanhol', 'Francês', 'Italiano', 'Alemão', 'Libras']
+/* Idiomas além do português (todos atendem em português). */
+export const PRO_IDIOMAS = ['Inglês', 'Espanhol', 'Francês', 'Italiano', 'Alemão', 'Libras']
 export const PRO_NIVEIS_IDIOMA = ['Básico', 'Intermediário', 'Avançado', 'Fluente', 'Nativo']
 export const PRO_DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 /** Horários de início dos atendimentos, de hora em hora (07h às 21h). */

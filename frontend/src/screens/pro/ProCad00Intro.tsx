@@ -1,22 +1,25 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@iconify/react'
-import { Button } from '../../components/Button'
 import { FlowCabecalho, FlowCard, FlowNav } from '../../components/CardFlow'
 import { usePro } from '../../contexts/ProContext'
 import { declaracoesCadastro, tipoProfissionalAtivo } from '../../data/tiposProfissional'
+import { CadastroExistente, useCadastroExistente } from './CadastroExistente'
+import { ParceiroContabil } from './CadastroPartes'
+import { ETAPAS_CADASTRO } from './ProCad01Wizard'
 
-/* PRO-CAD-00 — Introdução do cadastro (triagem). Explica o que ter em mãos,
-   as etapas e o que vem depois (análise + entrevista + ativação). O
-   candidato confirma os requisitos mínimos (declarações) antes de começar.
-   Quem não tem empresa pode seguir e abrir o CNPJ com o parceiro. */
+/* PRO-CAD-00 — Introdução do cadastro. Explica o que ter em mãos, as etapas
+   e o que vem depois (análise + entrevista). O candidato confirma os
+   requisitos mínimos (declarações) antes de começar. Quem não tem empresa
+   pode enviar o cadastro e abrir o CNPJ depois, com o parceiro contábil. */
 const tipo = tipoProfissionalAtivo
 const PRECISA = [
   { icon: 'ph:identification-card-bold', txt: 'Documento com foto (RG ou CNH)' },
   { icon: 'ph:device-mobile-camera-bold', txt: 'Um celular com câmera, para a selfie e as fotos dos documentos' },
   ...(tipo.exigeConselho ? [{ icon: 'ph:seal-check-bold', txt: `Registro no ${tipo.conselho} e certidão de regularidade` }] : []),
   { icon: 'ph:graduation-cap-bold', txt: 'Diploma (impresso ou digital), currículo e certificados' },
-  { icon: 'ph:buildings-bold', txt: 'CNPJ e cartão CNPJ, se já tiver empresa' },
+  { icon: 'ph:video-camera-bold', txt: 'Um lugar silencioso e com boa luz, para gravar um vídeo de apresentação de 1 minuto' },
+  { icon: 'ph:buildings-bold', txt: 'Se já tiver empresa: cartão CNPJ e os dados da conta bancária dela' },
 ]
 
 export function ProCad00Intro() {
@@ -27,13 +30,18 @@ export function ProCad00Intro() {
   const marcadas = cadastro.declaracoes
   const toggle = (id: string) => updateCadastro({ declaracoes: marcadas.includes(id) ? marcadas.filter((x) => x !== id) : [...marcadas, id] })
   const podeComecar = declaracoes.every((d) => marcadas.includes(d.id))
+  // Cadastro já iniciado (ou com ajuste/expirado): pergunta se continua ou começa do zero.
+  const existente = useCadastroExistente()
+  if (existente.situacao) {
+    return <FlowCard><CadastroExistente situacao={existente.situacao} onContinuar={existente.continuar} onDoZero={existente.doZero} /></FlowCard>
+  }
 
   return (
     <FlowCard>
       <FlowCabecalho
         rotulo="Cadastro do profissional"
         titulo="Vamos começar o seu cadastro"
-        desc="Primeiro, a YNA precisa conhecer você e conferir a sua habilitação. São 9 etapas curtas, cerca de 15 minutos. Tenha em mãos:"
+        desc={`A YNA precisa conhecer você, conferir a sua habilitação e montar o seu perfil. São ${ETAPAS_CADASTRO.length} etapas curtas, cerca de 20 minutos. Tenha em mãos:`}
       />
 
         <ul className="flex flex-col gap-2.5">
@@ -52,9 +60,9 @@ export function ProCad00Intro() {
             <Icon icon={ajuda ? 'ph:caret-up-bold' : 'ph:caret-down-bold'} width={14} className="text-ink-secondary" aria-hidden />
           </button>
           {ajuda && (
-            <div className="mt-3 border-t border-border pt-3 text-[13px] leading-relaxed text-ink-secondary">
-              <p>Você pode fazer o cadastro e ser aprovado mesmo sem CNPJ. Para começar a atender, a empresa precisa estar aberta. A YNA tem um parceiro contábil que ajuda você a formalizar em poucos dias.</p>
-              <Button variant="secondary" size="sm" className="mt-3" iconLeft="ph:handshake-bold" onClick={() => { /* parceiro contábil (simulado) */ }}>Falar com o parceiro contábil</Button>
+            <div className="mt-3 border-t border-border pt-3">
+              <p className="mb-3 text-[13px] leading-relaxed text-ink-secondary">Tudo bem: você pode fazer o cadastro e ser aprovado sem empresa. Para começar a atender, a empresa precisa estar aberta e com conta no nome dela.</p>
+              <ParceiroContabil semEmpresa />
             </div>
           )}
         </div>

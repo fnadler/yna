@@ -832,9 +832,9 @@ export interface ProIdioma { id: string; idioma: string; nivel: string }
    início dos atendimentos (slots de hora em hora), mais o aceite de plantão. */
 export interface ProDispCadastro { atendimento: Record<string, ProDiaDisponibilidade>; plantao: boolean }
 
-/** Cadastro do profissional. A parte de TRIAGEM (enviada para a análise da
-   YNA) vem da criação da conta + wizard; a de CONFIGURAÇÃO (financeiro e
-   perfil público) é preenchida na ativação, depois da aprovação. */
+/** Cadastro do profissional — vem da criação da conta + wizard, e é
+   analisado pela YNA numa aprovação só. A empresa (com a conta bancária) é a
+   única parte que pode ficar para depois da aprovação. */
 export interface ProCadastro {
   // Conta (PRO-03)
   nomeCompleto: string; cpf: string; email: string; telefone: string
@@ -842,18 +842,20 @@ export interface ProCadastro {
   declaracoes: string[]
   /** Triagem — identidade, habilitação, experiência e atuação, por id de
      campo (camposIdentidade, camposHabilitacao, camposGraduacao,
-     camposExperiencia, camposAtuacao). Na ativação, também a apresentação. */
+     camposExperiencia, camposAtuacao) e a apresentação do perfil público. */
   perfil: Record<string, string | string[]>
   /** Triagem — pós-graduações e especializações, com comprovante. */
   formacoes: ProFormacao[]
-  // Triagem — empresa. Sem CNPJ, pode ser aprovado, mas só atende com a empresa regularizada.
+  // Empresa. Sem CNPJ, pode ser aprovado, mas só atende depois de enviar a empresa e a YNA conferir.
   temCnpj: boolean | null; cnpj: string; razaoSocial: string; cartaoCnpj?: string
   // Triagem — disponibilidade
   disponibilidade: ProDispCadastro
-  // Configuração (ativação) — financeiro
+  // Conta da empresa (vai com a empresa)
   contratoSocial?: string; banco: string; agencia: string; conta: string; pixChave: string
-  // Configuração (ativação) — perfil público
+  // Perfil público
   instagram: string; cursos: ProCursoCert[]; idiomas: ProIdioma[]
+  /** Vídeo de apresentação: arquivo gravado ou enviado. */
+  videoApresentacao?: { nome: string; duracao?: number }
 }
 
 /** Campo customizável do cadastro do profissional (formulário flexível). */
@@ -967,9 +969,12 @@ export interface MngTipoProfissional {
   triagem: MngTriagemPergunta[]
 }
 
-/** Ciclo do profissional: para análise → em análise → (requer ajuste) →
-   aprovado (aguardando ativação e, se for o caso, a empresa) → ativo. */
-export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'aprovado' | 'reprovado' | 'inativo'
+/** Ciclo do profissional — uma aprovação só: para análise → em análise →
+   (requer ajuste → expirado, se o prazo de 15 dias passar) → entrevista
+   (cadastro aprovado) → ativo. Quem foi aprovado sem empresa fica em
+   'aprovado' (aguardando a empresa) → validacao (a YNA confere a empresa e
+   os dados bancários; pode voltar em validacao-ajuste) → ativo. */
+export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'expirado' | 'entrevista' | 'aprovado' | 'validacao' | 'validacao-ajuste' | 'reprovado' | 'inativo'
 export interface MngProfissional {
   id: string
   nome: string
@@ -990,8 +995,11 @@ export interface MngProfissional {
 }
 
 /** Convite enviado pelo Manager para o profissional criar o cadastro.
-   'expirado' é derivado (pendente há mais de CONVITE_VALIDADE_DIAS). */
-export type MngConviteStatus = 'pendente' | 'cadastrado' | 'expirado' | 'cancelado'
+   pendente: ainda não criou a conta · em-cadastro: criou a conta e está
+   preenchendo o cadastro (não enviou) · cadastrado: enviou o cadastro (vira
+   profissional "Em habilitação") · cancelado. 'expirado' é derivado
+   (pendente há mais de CONVITE_VALIDADE_DIAS). */
+export type MngConviteStatus = 'pendente' | 'em-cadastro' | 'cadastrado' | 'expirado' | 'cancelado'
 export interface MngConviteProfissional {
   id: string
   nome: string
@@ -1003,36 +1011,116 @@ export interface MngConviteProfissional {
   enviadoEm: string
   expiraEm: string
   convidadoPor: string
-  /** Preenchidos quando o profissional cria o cadastro pelo convite. */
+  /** Em preenchimento: quando criou a conta, a etapa em que está (0 a 10,
+     das 11 do cadastro) e o último acesso. */
+  contaCriadaEm?: string
+  etapaCadastro?: number
+  ultimoAcessoEm?: string
+  /** Último lembrete enviado a quem está com o cadastro em preenchimento. */
+  lembreteEm?: string
+  /** Preenchidos quando o profissional envia o cadastro. */
   cadastradoEm?: string
   profissionalId?: string
 }
 
 /* Análise do cadastro no Manager — verificação manual no MVP (roadmap: PRO-RM-01 a 07). */
-export type MngVerifItem = 'identidade' | 'habilitacao' | 'experiencia' | 'empresa'
+/** Grupos verificados na análise. 'empresa' inclui os dados bancários da PJ. */
+export type MngVerifItem = 'identidade' | 'habilitacao' | 'experiencia' | 'perfil-publico' | 'disponibilidade' | 'video' | 'empresa'
+export type GrupoVerif = MngVerifItem
+/** Fase da análise: o cadastro (com entrevista) ou, para quem foi aprovado
+   sem empresa, a conferência da empresa enviada depois. */
+export type FaseAnalise = 'habilitacao' | 'empresa'
 export type MngVerifStatus = 'pendente' | 'verificado' | 'divergente'
 export interface MngVerificacao { status: MngVerifStatus; obs?: string; por?: string; em?: string }
 /** Entrevista obrigatória — agendada fora da plataforma no MVP; aqui só o registro. */
 export interface MngEntrevista {
   status: 'a-agendar' | 'agendada' | 'realizada'
   data?: string
+  /** Horário combinado (HH:MM). */
+  hora?: string
   recomendacao?: 'favoravel' | 'desfavoravel'
   parecer?: string
   por?: string
 }
-export interface MngDecisaoCadastro { tipo: 'aprovar' | 'ajuste' | 'reprovar' | 'reabrir'; motivo?: string; por: string; em: string }
-/** Empresa registrada pelo backoffice depois da aprovação (candidato aprovado sem CNPJ). */
-export interface MngEmpresaConfirmada { cnpj: string; razaoSocial: string; cartaoCnpj: string; por: string; em: string }
+/** aprovar-cadastro: fim da análise do cadastro, segue para a entrevista ·
+   aprovar: depois da entrevista, habilita (ou aguarda a empresa). */
+export interface MngDecisaoCadastro { tipo: 'aprovar-cadastro' | 'aprovar' | 'ajuste' | 'reprovar' | 'reabrir'; motivo?: string; por: string; em: string }
 export interface MngAnaliseCadastro {
-  itens: Record<MngVerifItem, MngVerificacao>
+  /** Verificação por grupo (os grupos dependem da fase). */
+  itens: Record<string, MngVerificacao>
+  /** Fase da empresa: quando o profissional enviou os dados da empresa. */
+  enviadaEm?: string
   entrevista: MngEntrevista
   decisoes: MngDecisaoCadastro[]
-  empresaConfirmada?: MngEmpresaConfirmada
+  /** Campos pendenciados para o profissional corrigir (todas as rodadas). */
+  pendencias: PendenciaCadastro[]
+  /** Rodadas de ajuste: cada "Devolver para ajuste" abre uma, com prazo. */
+  rodadas: RodadaAjuste[]
+  /** E-mails enviados (e lembretes agendados) ao profissional. */
+  emails: EmailEnviado[]
+}
+
+/* ── Idas e vindas do cadastro ──
+   A YNA pendencia campos específicos; ao devolver para ajuste, as pendências
+   em rascunho seguem numa rodada, com prazo. O profissional vê só esses
+   campos, corrige e reenvia; a YNA aceita ou mantém (nova rodada). */
+export type PendenciaSecao = GrupoVerif | 'atuacao'
+/** rascunho: registrada, ainda não enviada · aberta: enviada, aguardando o
+   profissional · respondida: corrigida, aguardando a conferência da YNA ·
+   aceita: resolvida · mantida: a correção não resolveu (vira nova pendência). */
+export type PendenciaStatus = 'rascunho' | 'aberta' | 'respondida' | 'aceita' | 'mantida'
+export type PendenciaValor = string | string[] | Record<string, ProDiaDisponibilidade> | undefined
+export interface PendenciaCadastro {
+  id: string
+  rodada: number
+  secao: PendenciaSecao
+  /** Onde o valor mora no cadastro: perfil:<campo> · conta:<chave> ·
+     empresa:<chave> · formacao:<id> · disponibilidade. */
+  alvo: string
+  /** Definição do campo — usada para mostrar o valor e para a correção. */
+  campo: MngCampoCadastro
+  /** O que o profissional tinha informado quando a pendência foi registrada. */
+  valorInformado: PendenciaValor
+  /** O que a YNA pede (texto livre, o profissional lê). */
+  pedido: string
+  status: PendenciaStatus
+  resposta?: { valor: PendenciaValor; comentario?: string; em: string }
+  por: string
+  em: string
+}
+export interface RodadaAjuste {
+  numero: number
+  enviadaEm: string
+  /** Fim do prazo para o profissional responder (enviadaEm + 15 dias). */
+  prazo: string
+  /** Recado geral, opcional, que vai no e-mail e na tela de ajustes. */
+  mensagem?: string
+  por: string
+  respondidaEm?: string
+  /** Comentário geral do profissional ao reenviar. */
+  comentario?: string
+}
+export type EmailProTemplate = 'ajuste-solicitado' | 'lembrete-ajuste' | 'ajustes-recebidos' | 'prazo-expirado' | 'cadastro-aprovado' | 'aguardando-empresa' | 'empresa-validada' | 'cadastro-reprovado'
+export interface EmailEnviado {
+  id: string
+  template: EmailProTemplate
+  /** Data do envio (ou da programação, quando `agendado`). */
+  em: string
+  rodada?: number
+  /** Lembrete programado para o futuro; cancelado se o profissional responder antes. */
+  agendado?: boolean
+  cancelado?: boolean
+  /** Motivo (reprovação) — o resto do conteúdo vem da análise. */
+  motivo?: string
 }
 
 export interface MngProfissionalDetalhe extends MngProfissional {
-  /** Checklist de verificação, entrevista e decisões da análise do cadastro. */
+  /** Análise em exibição: a do cadastro ou, com fase 'empresa', a da empresa enviada depois. */
   analise: MngAnaliseCadastro
+  /** Conferência da empresa de quem foi aprovado sem CNPJ (o cadastro fica como histórico). */
+  analiseEmpresa: MngAnaliseCadastro
+  /** Fase da análise em exibição (padrão: habilitação). */
+  fase?: FaseAnalise
   crpUf: string
   bio: string
   formacao: string[]
@@ -1044,8 +1132,8 @@ export interface MngProfissionalDetalhe extends MngProfissional {
   qualidade: { criterio: string; score: number }[]
 }
 
-/* Disponibilidade do profissional (onboarding · fase 2) — editada no cadastro
-   e confirmada na ativação da conta. */
+/* Disponibilidade do profissional (fase 2) — informada no cadastro e
+   ajustada depois na Agenda. */
 export type ProDiaDisponibilidade = { active: boolean; times: string[] }
 export interface ProBloqueio { id: string; inicio: string; fim?: string; motivo: string }
 export interface ProDisponibilidade {

@@ -26,7 +26,7 @@ export function Modal({ open, title, onClose, children, size = 'default' }: Moda
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end bg-[rgba(31,27,45,0.5)] backdrop-blur-sm md:items-center md:justify-center"
+      className="fixed inset-0 z-[80] flex items-end bg-[rgba(31,27,45,0.5)] backdrop-blur-sm md:items-center md:justify-center"
       role="presentation"
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >

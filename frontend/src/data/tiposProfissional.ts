@@ -118,7 +118,7 @@ export const camposExperiencia = (): MngCampoCadastro[] => [
    os campos específicos do tipo (o gênero fica nos dados pessoais). */
 export const camposAtuacao = (tipo: MngTipoProfissional): MngCampoCadastro[] => tipo.campos
 
-/** Apresentação para o perfil público — preenchida na ativação, depois da aprovação. */
+/** Apresentação para o perfil público — preenchida no cadastro. */
 export const camposApresentacao = (tipo: MngTipoProfissional): MngCampoCadastro[] =>
   camposComuns(tipo).filter((c) => c.id === 'c5' || c.id === 'c6')
 

@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { ehImagemArquivo } from '../../components/CamposTipo'
 import { createPortal } from 'react-dom'
 import { Icon } from '@iconify/react'
-import { VerificacaoSecao } from './AnaliseCadastro'
+import { VerificacaoSecao, pendenciasDoGrupo } from './AnaliseCadastro'
 import { itensVerificacao, VERIF_ITEM_LABEL } from '../../services/mng'
 import { mngTiposProfissional } from '../../data/mngMock'
-import { diplomaTemVerso, documentoTemVerso } from '../../data/tiposProfissional'
-import type { MngProfissionalDetalhe, MngVerifItem, MngVerifStatus } from '../../types'
+import { camposConta, camposDiplomaExtra, camposDocumentoIdentidade, camposExperiencia, camposGraduacao, camposHabilitacao, diplomaTemVerso, documentoTemVerso } from '../../data/tiposProfissional'
+import { lerAlvo } from '../../data/ajustesCadastro'
+import { MarcadorPendencia } from './PendenciasCadastro'
+import type { MngCampoCadastro, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, PendenciaSecao } from '../../types'
 
 /* Conferência de documentos em tela cheia, por seção da análise. A tela
    divide em 1, 2 ou 3 painéis; cada painel mostra um documento (com zoom e
@@ -14,7 +16,14 @@ import type { MngProfissionalDetalhe, MngVerifItem, MngVerifStatus } from '../..
    com selfie, e dados declarados com diploma, certidão e certificados.
    A verificação da seção fica no rodapé, sem sair da tela. */
 
-type Doc = { id: string; titulo: string; src?: string; dados?: [string, string][] }
+/** Campo do cadastro por trás de um documento ou de um dado — para pendenciar. */
+type Ref = { secao: PendenciaSecao; alvo: string; campo: MngCampoCadastro }
+type Linha = { label: string; valor: string; ref?: Ref }
+/** video: o vídeo de apresentação (poster = foto do profissional; duração em segundos). */
+type Doc = { id: string; titulo: string; src?: string; dados?: Linha[]; ref?: Ref; video?: { duracao?: number; poster?: string } }
+/** Seções que têm documento, imagem ou vídeo para conferir em tela cheia. */
+export const SECOES_CONFERENCIA: MngVerifItem[] = ['identidade', 'habilitacao', 'experiencia', 'video', 'empresa']
+const fmtDur = (s?: number) => (s === undefined ? '' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`)
 const fmt = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : iso || '—')
 const fmtMes = (s: string) => (s ? s.split('-').reverse().join('/') : '')
 const ehImagem = ehImagemArquivo
@@ -24,16 +33,37 @@ export function documentosDaSecao(d: MngProfissionalDetalhe, secao: MngVerifItem
   const c = d.cadastro
   const v = (k: string) => { const x = c.perfil[k]; return Array.isArray(x) ? x.join(', ') : x ?? '' }
   const tipo = mngTiposProfissional.find((t) => t.id === d.tipo)
-  const arquivo = (id: string, titulo: string, src?: string): Doc[] => (src ? [{ id, titulo, src }] : [])
+  // Definições dos campos (as mesmas da análise), para a pendência usar o mesmo rótulo e tipo.
+  const defs = tipo ? [...camposConta(tipo), ...camposHabilitacao(tipo), ...camposGraduacao(tipo), ...camposDiplomaExtra(), ...camposExperiencia(), ...camposDocumentoIdentidade()] : []
+  const perfil = (s: PendenciaSecao, id: string, label?: string): Ref | undefined => {
+    const c = defs.find((x) => x.id === id)
+    return c && { secao: s, alvo: `perfil:${id}`, campo: label ? { ...c, label } : c }
+  }
+  const dado = (s: PendenciaSecao, alvo: string, label: string, t: MngCampoCadastro['tipo'] = 'text'): Ref =>
+    ({ secao: s, alvo, campo: { id: alvo.split(':')[1], label, tipo: t, obrigatorio: true, visibilidade: 'interno' } })
+  const linha = (label: string, valor: string, ref?: Ref): Linha => ({ label, valor, ref })
+  const arquivo = (id: string, titulo: string, src?: string, ref?: Ref): Doc[] => (src ? [{ id, titulo, src, ref }] : [])
+  const video: Doc[] = c.videoApresentacao ? [{
+    id: 'video', titulo: 'Vídeo de apresentação', src: c.videoApresentacao.nome, video: { duracao: c.videoApresentacao.duracao, poster: d.fotoUrl },
+    ref: { secao: 'video', alvo: 'video', campo: { id: 'video', label: 'Vídeo de apresentação', tipo: 'file', obrigatorio: true, visibilidade: 'publico' } },
+  }] : []
 
   if (secao === 'identidade') {
     const docTipo = v('id-documento-tipo') || 'Documento'
     const docs: Doc[] = [
-      { id: 'dados', titulo: 'Dados informados', dados: [['Nome completo', c.nomeCompleto], ['CPF', c.cpf], ['Data de nascimento', fmt(v('id-nascimento'))], ['Gênero', v('genero')], ['Cidade', `${v('id-cidade')} · ${v('id-uf')}`]] },
-      ...arquivo('doc-frente', `${docTipo} · frente`, v('id-documento')),
-      ...(documentoTemVerso(docTipo) ? arquivo('doc-verso', `${docTipo} · verso`, v('id-documento-verso')) : []),
-      ...arquivo('selfie', 'Selfie', v('id-selfie')),
-      ...arquivo('foto-perfil', 'Foto de perfil', v('foto-perfil')),
+      { id: 'dados', titulo: 'Dados informados', dados: [
+        linha('Nome completo', c.nomeCompleto, dado('identidade', 'conta:nomeCompleto', 'Nome completo')),
+        linha('CPF', c.cpf, dado('identidade', 'conta:cpf', 'CPF')),
+        linha('Data de nascimento', fmt(v('id-nascimento')), perfil('identidade', 'id-nascimento')),
+        linha('Gênero', v('genero'), perfil('identidade', 'genero')),
+        linha('Cidade', v('id-cidade'), perfil('identidade', 'id-cidade')),
+        linha('Estado', v('id-uf'), perfil('identidade', 'id-uf')),
+      ] },
+      ...arquivo('doc-frente', `${docTipo} · frente`, v('id-documento'), perfil('identidade', 'id-documento')),
+      ...(documentoTemVerso(docTipo) ? arquivo('doc-verso', `${docTipo} · verso`, v('id-documento-verso'), perfil('identidade', 'id-documento-verso')) : []),
+      ...arquivo('selfie', 'Selfie', v('id-selfie'), perfil('identidade', 'id-selfie')),
+      ...arquivo('foto-perfil', 'Foto de perfil', v('foto-perfil'), perfil('identidade', 'foto-perfil')),
+      ...video,
     ]
     return { docs, padrao: ['dados', 'doc-frente', 'selfie'] }
   }
@@ -41,31 +71,58 @@ export function documentosDaSecao(d: MngProfissionalDetalhe, secao: MngVerifItem
     const sigla = tipo?.conselho || 'Conselho'
     const docs: Doc[] = [
       { id: 'dados', titulo: 'Dados informados', dados: [
-        ['Nome completo', c.nomeCompleto],
-        ...(tipo?.exigeConselho ? [[`Registro no ${sigla}`, `${v('c1')} · ${v('c2')}`], ['Inscrito desde', fmt(v('conselho-inscricao'))]] as [string, string][] : []),
-        ['Curso de graduação', v('grad-curso')], ['Instituição', v('grad-instituicao')], ['Conclusão', fmt(v('grad-conclusao'))],
+        linha('Nome completo', c.nomeCompleto, dado('identidade', 'conta:nomeCompleto', 'Nome completo')),
+        ...(tipo?.exigeConselho ? [
+          linha(`Número do ${sigla}`, v('c1'), perfil('habilitacao', 'c1')),
+          linha(`UF do ${sigla}`, v('c2'), perfil('habilitacao', 'c2')),
+          linha('Inscrito desde', fmt(v('conselho-inscricao')), perfil('habilitacao', 'conselho-inscricao')),
+        ] : []),
+        linha('Curso de graduação', v('grad-curso'), perfil('habilitacao', 'grad-curso')),
+        linha('Instituição', v('grad-instituicao'), perfil('habilitacao', 'grad-instituicao')),
+        linha('Conclusão', fmt(v('grad-conclusao')), perfil('habilitacao', 'grad-conclusao')),
       ] },
-      ...arquivo('diploma-frente', diplomaTemVerso(v('grad-diploma-tipo')) ? 'Diploma · frente' : 'Diploma', v('grad-diploma')),
-      ...(diplomaTemVerso(v('grad-diploma-tipo')) ? arquivo('diploma-verso', 'Diploma · verso', v('grad-diploma-verso')) : []),
-      ...arquivo('certidao', 'Certidão de regularidade', v('conselho-certidao')),
+      ...arquivo('diploma-frente', diplomaTemVerso(v('grad-diploma-tipo')) ? 'Diploma · frente' : 'Diploma', v('grad-diploma'),
+        perfil('habilitacao', 'grad-diploma', diplomaTemVerso(v('grad-diploma-tipo')) ? 'Diploma · frente' : 'Diploma')),
+      ...(diplomaTemVerso(v('grad-diploma-tipo')) ? arquivo('diploma-verso', 'Diploma · verso', v('grad-diploma-verso'), perfil('habilitacao', 'grad-diploma-verso')) : []),
+      ...arquivo('certidao', 'Certidão de regularidade', v('conselho-certidao'), perfil('habilitacao', 'conselho-certidao')),
     ]
     return { docs, padrao: ['dados', 'diploma-frente', diplomaTemVerso(v('grad-diploma-tipo')) ? 'diploma-verso' : 'certidao'] }
   }
   if (secao === 'experiencia') {
     const docs: Doc[] = [
       { id: 'dados', titulo: 'Dados informados', dados: [
-        ['Nome completo', c.nomeCompleto], ['Tempo de experiência', v('exp-anos')], ['Já atende online', v('exp-online')],
-        ...c.formacoes.map((f): [string, string] => [`${f.nivel}`, `${f.curso} · ${f.instituicao} · ${fmtMes(f.inicio)} a ${f.emAndamento ? 'em andamento' : fmtMes(f.fim)}`]),
+        linha('Nome completo', c.nomeCompleto, dado('identidade', 'conta:nomeCompleto', 'Nome completo')),
+        linha('Tempo de experiência', v('exp-anos'), perfil('experiencia', 'exp-anos')),
+        linha('Já atende online', v('exp-online'), perfil('experiencia', 'exp-online')),
+        ...c.formacoes.map((f) => linha(f.nivel, `${f.curso} · ${f.instituicao} · ${fmtMes(f.inicio)} a ${f.emAndamento ? 'em andamento' : fmtMes(f.fim)}`)),
       ] },
-      ...arquivo('curriculo', 'Currículo', v('exp-curriculo')),
-      ...c.formacoes.flatMap((f) => arquivo(`cert-${f.id}`, `Certificado · ${f.curso}`, f.comprovante)),
+      ...arquivo('curriculo', 'Currículo', v('exp-curriculo'), perfil('experiencia', 'exp-curriculo')),
+      ...c.formacoes.flatMap((f) => arquivo(`cert-${f.id}`, `Certificado · ${f.curso}`, f.comprovante, dado('experiencia', `formacao:${f.id}`, `Certificado · ${f.curso}`, 'file'))),
     ]
     const cert = c.formacoes.find((f) => f.comprovante)
     return { docs, padrao: ['dados', cert ? `cert-${cert.id}` : 'curriculo', 'curriculo'] }
   }
+  if (secao === 'video') {
+    const docs: Doc[] = [
+      ...video,
+      { id: 'dados', titulo: 'Dados informados', dados: [
+        linha('Nome completo', c.nomeCompleto),
+        linha('Formação', [v('grad-curso'), v('grad-instituicao')].filter(Boolean).join(' · ')),
+        linha('Duração do vídeo', c.videoApresentacao?.duracao !== undefined ? `${fmtDur(c.videoApresentacao.duracao)} (esperado: 1:00 a 1:30)` : '—'),
+        linha('Roteiro pedido', 'Nome e formação · áreas de atuação e abordagem · como são as sessões · mensagem de acolhimento'),
+      ] },
+      ...arquivo('selfie', 'Selfie', v('id-selfie'), perfil('identidade', 'id-selfie')),
+      ...arquivo('foto-perfil', 'Foto de perfil', v('foto-perfil'), perfil('identidade', 'foto-perfil')),
+    ]
+    return { docs, padrao: ['video', 'dados', 'selfie'] }
+  }
   const docs: Doc[] = [
-    { id: 'dados', titulo: 'Dados informados', dados: [['Candidato', c.nomeCompleto], ['CPF', c.cpf], ['CNPJ', c.cnpj], ['Razão social', c.razaoSocial]] },
-    ...arquivo('cartao', 'Cartão CNPJ', c.cartaoCnpj),
+    { id: 'dados', titulo: 'Dados informados', dados: [
+      linha('Candidato', c.nomeCompleto), linha('CPF', c.cpf),
+      linha('CNPJ', c.cnpj, dado('empresa', 'empresa:cnpj', 'CNPJ')),
+      linha('Razão social', c.razaoSocial, dado('empresa', 'empresa:razaoSocial', 'Razão social')),
+    ] },
+    ...arquivo('cartao', 'Cartão CNPJ', c.cartaoCnpj, { ...dado('empresa', 'empresa:cartaoCnpj', 'Cartão CNPJ', 'file'), campo: { id: 'cartaoCnpj', label: 'Cartão CNPJ', tipo: 'file', obrigatorio: true, visibilidade: 'interno' } }),
   ]
   return { docs, padrao: ['dados', 'cartao'] }
 }
@@ -73,15 +130,21 @@ export function documentosDaSecao(d: MngProfissionalDetalhe, secao: MngVerifItem
 type Painel = { doc: string; zoom: number; rot: number }
 const novoPainel = (doc: string): Painel => ({ doc, zoom: 1, rot: 0 })
 
-export function ConferenciaDocumentos({ d, abrir, editavel, onFechar, onVerificar }: {
+export function ConferenciaDocumentos({ d, abrir, editavel, onFechar, onVerificar, onMudou }: {
   d: MngProfissionalDetalhe
   /** Seção (e, opcionalmente, o documento) a abrir; null fecha. */
   abrir: { secao: MngVerifItem; doc?: string } | null
   editavel: boolean
   onFechar: () => void
   onVerificar: (item: MngVerifItem, status: MngVerifStatus, obs?: string) => Promise<void>
+  /** Recarrega a análise depois de registrar/editar uma pendência. */
+  onMudou: () => Promise<void>
 }) {
-  const secoes = itensVerificacao(d)
+  // Marcador de pendência de um documento ou dado (mesma lógica da tela de análise).
+  const marcador = (ref: Ref | undefined, escuro?: boolean) => ref && (
+    <MarcadorPendencia d={d} secao={ref.secao} alvo={ref.alvo} campo={ref.campo} valor={lerAlvo(d.cadastro, ref.alvo)} editavel={editavel} onMudou={onMudou} escuro={escuro} />
+  )
+  const secoes = itensVerificacao(d).filter((s) => SECOES_CONFERENCIA.includes(s))
   const [secao, setSecao] = useState<MngVerifItem>('identidade')
   const [qtd, setQtd] = useState(2)
   const [paineis, setPaineis] = useState<Painel[]>([])
@@ -135,12 +198,14 @@ export function ConferenciaDocumentos({ d, abrir, editavel, onFechar, onVerifica
         <nav className="ml-2 flex gap-1 rounded-lg bg-white/5 p-1" aria-label="Seções">
           {secoes.map((s) => {
             const st = d.analise.itens[s].status
+            const n = pendenciasDoGrupo(d, s).length
             return (
               <button key={s} onClick={() => montar(s)} aria-current={s === secao ? 'true' : undefined}
                 className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${s === secao ? 'bg-white text-ink' : 'text-white/70 hover:text-white'}`}>
-                {st === 'verificado' && <Icon icon="ph:check-circle-fill" width={14} className="text-success" aria-hidden />}
-                {st === 'divergente' && <Icon icon="ph:warning-circle-fill" width={14} className="text-danger" aria-hidden />}
+                {st === 'verificado' && !n && <Icon icon="ph:check-circle-fill" width={14} className="text-success" aria-hidden />}
+                {st === 'verificado' && n > 0 && <Icon icon="ph:warning-circle-fill" width={14} className="text-warning" aria-hidden />}
                 {VERIF_ITEM_LABEL[s]}
+                {n > 0 && <span className="rounded-pill bg-warning px-1.5 text-[11px] font-bold leading-[18px] text-white" aria-label={`${n} pendência(s)`}>{n}</span>}
               </button>
             )
           })}
@@ -174,6 +239,7 @@ export function ConferenciaDocumentos({ d, abrir, editavel, onFechar, onVerifica
                   </select>
                   <Icon icon="ph:caret-down-bold" width={12} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-white/60" aria-hidden />
                 </div>
+                {marcador(doc.ref, true)}
                 {!doc.dados && ehImagem(doc.src) && (
                   <>
                     <Ferramenta icon="ph:magnifying-glass-minus-bold" rotulo="Diminuir" onClick={() => upd(i, { zoom: Math.max(0.5, p.zoom - 0.25) })} />
@@ -185,7 +251,7 @@ export function ConferenciaDocumentos({ d, abrir, editavel, onFechar, onVerifica
                 )}
               </div>
               <div className="min-h-0 flex-1 overflow-auto">
-                {doc.dados ? <Dados doc={doc} /> : ehImagem(doc.src) ? (
+                {doc.dados ? <Dados doc={doc} marcador={(r) => marcador(r)} /> : doc.video ? <Video doc={doc} /> : ehImagem(doc.src) ? (
                   <div className="flex min-h-full items-center justify-center p-4" style={{ width: `${Math.max(100, p.zoom * 100)}%` }}>
                     <img src={doc.src} alt={doc.titulo} draggable={false}
                       className="max-w-none rounded-md shadow-2xl transition-transform"
@@ -205,18 +271,51 @@ export function ConferenciaDocumentos({ d, abrir, editavel, onFechar, onVerifica
       </div>
 
       {/* Rodapé: verificação da seção */}
-      <footer className="flex items-end gap-4 border-t border-white/10 bg-surface px-4 pb-3 text-ink">
-        <div className="min-w-0 flex-1 [&>div]:mt-0 [&>div]:border-t-0">
-          <VerificacaoSecao key={`${secao}-${d.analise.itens[secao].status}`} v={d.analise.itens[secao]} editavel={editavel} onSalvar={(st, obs) => onVerificar(secao, st, obs)} />
+      <footer className="flex items-center gap-4 border-t border-white/10 bg-surface px-4 py-3 text-ink">
+        <div className="min-w-0 flex-1 [&>div]:mt-0 [&>div]:border-t-0 [&>div]:pt-0">
+          <VerificacaoSecao key={`${secao}-${d.analise.itens[secao].status}`} grupo={VERIF_ITEM_LABEL[secao]} v={d.analise.itens[secao]} editavel={editavel}
+            pendencias={pendenciasDoGrupo(d, secao)} onSalvar={(st, obs) => onVerificar(secao, st, obs)} />
         </div>
         {proxima && (
-          <button onClick={() => montar(proxima)} className="mb-1 inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline dark:text-primary-300">
+          <button onClick={() => montar(proxima)} className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-primary hover:underline dark:text-primary-300">
             {VERIF_ITEM_LABEL[proxima]} <Icon icon="ph:arrow-right-bold" width={14} aria-hidden />
           </button>
         )}
       </footer>
     </div>,
     document.body,
+  )
+}
+
+/** Vídeo de apresentação. No protótipo, uma prévia com a foto do profissional
+   e uma barra de reprodução simulada (o arquivo não é guardado no mock). */
+function Video({ doc }: { doc: Doc }) {
+  const [tocando, setTocando] = useState(false)
+  const [pos, setPos] = useState(0)
+  const total = doc.video?.duracao ?? 0
+  useEffect(() => {
+    if (!tocando || !total) return
+    const t = setInterval(() => setPos((x) => { if (x + 1 >= total) { setTocando(false); return total } return x + 1 }), 1000)
+    return () => clearInterval(t)
+  }, [tocando, total])
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center gap-3 p-4">
+      <div className="relative aspect-video w-full max-w-3xl overflow-hidden rounded-md bg-black shadow-2xl">
+        {doc.video?.poster && <img src={doc.video.poster} alt="" className="h-full w-full object-cover opacity-75" />}
+        <button type="button" onClick={() => { if (pos >= total) setPos(0); setTocando((v) => !v) }} aria-label={tocando ? 'Pausar' : 'Reproduzir'}
+          className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-primary shadow-lg transition-transform hover:scale-105">
+          <Icon icon={tocando ? 'ph:pause-fill' : 'ph:play-fill'} width={28} aria-hidden />
+        </button>
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2.5 pt-8">
+          <div className="h-1 overflow-hidden rounded-pill bg-white/25"><div className="h-full bg-primary transition-all" style={{ width: total ? `${(pos / total) * 100}%` : '0%' }} /></div>
+          <div className="mt-1.5 flex items-center justify-between text-[12px] text-white/85">
+            <span className="truncate">{doc.src}</span>
+            <span className="shrink-0 font-mono">{fmtDur(pos)} / {fmtDur(total)}</span>
+          </div>
+        </div>
+      </div>
+      <p className="text-[12px] text-white/50">Prévia ilustrativa: no protótipo, o arquivo do vídeo não é guardado.</p>
+    </div>
   )
 }
 
@@ -229,16 +328,16 @@ function Ferramenta({ icon, rotulo, onClick }: { icon: string; rotulo: string; o
 }
 
 /** Dados declarados pelo candidato, em letra grande, para ler ao lado do documento. */
-function Dados({ doc }: { doc: Doc }) {
+function Dados({ doc, marcador }: { doc: Doc; marcador: (r?: Ref) => React.ReactNode }) {
   return (
     <div className="p-5">
       <div className="mx-auto max-w-md rounded-xl bg-surface p-5 text-ink">
         <p className="mb-3 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-ink-muted"><Icon icon="ph:user-list-bold" width={14} aria-hidden /> Declarado pelo candidato</p>
         <dl className="flex flex-col gap-3.5">
-          {doc.dados!.map(([l, v], i) => (
+          {doc.dados!.map((x, i) => (
             <div key={i}>
-              <dt className="text-[11px] uppercase tracking-wide text-ink-muted">{l}</dt>
-              <dd className="font-heading text-[17px] font-semibold leading-snug text-ink">{v || '—'}</dd>
+              <dt className="-my-1 flex min-h-7 items-center gap-0.5 text-[11px] uppercase tracking-wide text-ink-muted">{x.label}{marcador(x.ref)}</dt>
+              <dd className="font-heading text-[17px] font-semibold leading-snug text-ink">{x.valor || '—'}</dd>
             </div>
           ))}
         </dl>

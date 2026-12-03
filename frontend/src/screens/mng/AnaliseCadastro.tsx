@@ -3,172 +3,148 @@ import { Icon } from '@iconify/react'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
-import { CampoTipoInput } from '../../components/CamposTipo'
-import { mngProfissionalService, itensVerificacao, pendenciasAprovacao, VERIF_ITEM_LABEL } from '../../services/mng'
-import type { MngDecisaoCadastro, MngEntrevista, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, MngVerificacao } from '../../types'
+import { EmailPreview } from '../../components/EmailPreview'
+import { mngProfissionalService, itensVerificacao, pendenciasAprovacao, pendenciasRevisao, VERIF_ITEM_LABEL } from '../../services/mng'
+import { PRAZO_AJUSTE_DIAS, SECAO_LABEL, fmtData, pendenciaEmAberto, somaDias, HOJE } from '../../data/ajustesCadastro'
+import type { GrupoVerif, MngDecisaoCadastro, MngEntrevista, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, MngVerificacao, PendenciaCadastro, PendenciaSecao } from '../../types'
+import { ComunicacaoCard, SituacaoAjuste, abrirPendencia, emailDe } from './PendenciasCadastro'
 
-/* Análise do cadastro no Manager — checklist de verificação manual,
-   entrevista (agendada por fora no MVP) e decisão com motivo.
+/* Análise do cadastro no Manager — a coluna da direita concentra tudo o que
+   é da análise: totalizador de pendências, checklist por grupo com as
+   pendências de cada um, e, ao fim da revisão, a observação geral e a
+   decisão. Etapas: análise do cadastro → (ajustes) → entrevista → habilitado.
+   Quem foi aprovado sem empresa tem uma conferência à parte, só da empresa.
    Roadmap: automação das verificações (PRO-RM-01 a 07). */
 
-const fmtData = (iso?: string) => (iso ? iso.split('-').reverse().join('/') : '—')
 const inputCls = 'w-full rounded border-[1.5px] border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-primary'
 
-const VERIF_UI: Record<MngVerifStatus, { label: string; icon: string; cls: string; tone: 'neutral' | 'success' | 'danger' }> = {
-  pendente: { label: 'Pendente', icon: 'ph:circle-dashed-bold', cls: 'text-ink-muted', tone: 'neutral' },
-  verificado: { label: 'Verificado', icon: 'ph:check-circle-fill', cls: 'text-success-ink', tone: 'success' },
-  divergente: { label: 'Divergente', icon: 'ph:warning-circle-fill', cls: 'text-danger-ink', tone: 'danger' },
-}
 const DECISAO_LABEL: Record<MngDecisaoCadastro['tipo'], string> = {
-  aprovar: 'Aprovado', ajuste: 'Devolvido para ajuste', reprovar: 'Reprovado', reabrir: 'Análise reaberta',
+  'aprovar-cadastro': 'Cadastro aprovado', aprovar: 'Profissional aprovado', ajuste: 'Devolvido para ajuste', reprovar: 'Reprovado', reabrir: 'Análise reaberta',
 }
+/** Grupos sem verificação própria: só aparecem na coluna se tiverem pendência
+   (casos antigos; hoje a atuação não é pendenciável). */
+const GRUPOS_EXTRA: PendenciaSecao[] = ['atuacao']
 
-export const ancoraItem = (i: MngVerifItem) => `verif-${i}`
+export const ancoraItem = (i: GrupoVerif) => `verif-${i}`
+export const ancoraSecao = (s: PendenciaSecao) => (s === 'atuacao' ? `secao-${s}` : ancoraItem(s))
+/** Pendências em aberto de um grupo — para o rodapé de verificação da seção. */
+export const pendenciasDoGrupo = (d: MngProfissionalDetalhe, s: PendenciaSecao) => d.analise.pendencias.filter((p) => p.secao === s && pendenciaEmAberto(p))
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
-/* ── Rodapé de verificação de cada seção do cadastro ── */
-export function VerificacaoSecao({ v, editavel, onSalvar }: {
-  v: MngVerificacao; editavel: boolean; onSalvar: (status: MngVerifStatus, obs?: string) => Promise<void>
+/* ── Verificação de cada grupo (rodapé da seção) ──
+   "Marcar como verificado" confirma o que foi conferido no grupo: os campos
+   sem pendência ficam ok; os pendenciados seguem com a pendência. A
+   confirmação deixa claro se o grupo fica verificado com ou sem pendências. */
+export function VerificacaoSecao({ grupo, v, editavel, pendencias, onSalvar }: {
+  grupo: string; v: MngVerificacao; editavel: boolean; pendencias: PendenciaCadastro[]
+  onSalvar: (status: MngVerifStatus, obs?: string) => Promise<void>
 }) {
-  // Formulário da divergência: registrar (nova) ou editar (já registrada).
-  const [editando, setEditando] = useState(false)
-  const [obs, setObs] = useState(v.status === 'divergente' ? v.obs ?? '' : '')
+  const [confirmar, setConfirmar] = useState(false)
   const [salvando, setSalvando] = useState(false)
-  const ui = VERIF_UI[v.status]
-  const divergente = v.status === 'divergente'
-  const salvar = async (status: MngVerifStatus, o?: string) => {
+  const n = pendencias.length
+  const salvar = async (status: MngVerifStatus) => {
     setSalvando(true)
-    await onSalvar(status, o)
+    await onSalvar(status)
     setSalvando(false)
-    setEditando(false)
+    setConfirmar(false)
   }
-  const abrirDivergencia = () => { setObs(divergente ? v.obs ?? '' : ''); setEditando(true) }
+  const verificado = v.status === 'verificado'
 
   return (
-    <div className="mt-4 border-t border-border pt-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className={`flex items-center gap-1.5 text-[13px] font-semibold ${ui.cls}`}><Icon icon={ui.icon} width={17} aria-hidden /> {ui.label}</span>
-        {v.por && v.status !== 'pendente' && <span className="text-[12px] text-ink-muted">por {v.por} em {fmtData(v.em)}</span>}
-        {editavel && !editando && (
-          <div className="ml-auto flex flex-wrap justify-end gap-2">
-            {v.status === 'pendente' && (
-              <>
-                <Button size="sm" variant="ghost" iconLeft="ph:warning-circle-bold" disabled={salvando} onClick={abrirDivergencia}>Registrar divergência</Button>
-                <Button size="sm" variant="secondary" iconLeft="ph:check-bold" disabled={salvando} onClick={() => void salvar('verificado')}>Marcar como verificado</Button>
-              </>
-            )}
-            {v.status === 'verificado' && (
-              <>
-                <Button size="sm" variant="ghost" iconLeft="ph:arrow-counter-clockwise-bold" disabled={salvando} onClick={() => void salvar('pendente')}>Desfazer verificação</Button>
-                <Button size="sm" variant="ghost" iconLeft="ph:warning-circle-bold" disabled={salvando} onClick={abrirDivergencia}>Registrar divergência</Button>
-              </>
-            )}
-            {divergente && (
-              <>
-                <Button size="sm" variant="ghost" iconLeft="ph:arrow-counter-clockwise-bold" disabled={salvando} onClick={() => void salvar('pendente')}>Remover divergência</Button>
-                <Button size="sm" variant="secondary" iconLeft="ph:check-bold" disabled={salvando} onClick={() => void salvar('verificado')}>Marcar como verificado</Button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3">
+      <span className={`flex items-center gap-1.5 text-[13px] font-semibold ${verificado ? (n ? 'text-warning-ink' : 'text-success-ink') : v.status === 'divergente' ? 'text-danger-ink' : 'text-ink-muted'}`}>
+        <Icon icon={verificado ? (n ? 'ph:warning-circle-fill' : 'ph:check-circle-fill') : v.status === 'divergente' ? 'ph:warning-circle-fill' : 'ph:circle-dashed-bold'} width={17} aria-hidden />
+        {verificado ? (n ? `Verificado com ${plural(n, 'pendência', 'pendências')}` : 'Verificado, sem pendências') : v.status === 'divergente' ? 'Divergente' : 'Não verificado'}
+      </span>
+      {v.por && v.status !== 'pendente' && <span className="text-[12px] text-ink-muted">por {v.por} em {fmtData(v.em)}</span>}
+      {!verificado && n > 0 && <span className="text-[12px] text-warning-ink">{plural(n, 'pendência registrada', 'pendências registradas')}</span>}
+      {editavel && (
+        <div className="ml-auto">
+          {verificado
+            ? <Button size="sm" variant="ghost" iconLeft="ph:arrow-counter-clockwise-bold" disabled={salvando} onClick={() => void salvar('pendente')}>Desfazer verificação</Button>
+            : <Button size="sm" variant="secondary" iconLeft="ph:check-bold" disabled={salvando} onClick={() => setConfirmar(true)}>Marcar como verificado</Button>}
+        </div>
+      )}
+      {v.status === 'divergente' && v.obs && <p className="w-full text-[12.5px] leading-snug text-ink-secondary">{v.obs}</p>}
 
-      {/* Divergência registrada, com edição */}
-      {divergente && v.obs && !editando && (
-        <div className="mt-2 flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-bg px-3 py-2.5">
-          <p className="min-w-0 flex-1 whitespace-pre-line text-[12.5px] leading-snug text-ink">{v.obs}</p>
-          {editavel && (
-            <button type="button" onClick={abrirDivergencia} className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300">
-              <Icon icon="ph:pencil-simple-bold" width={13} aria-hidden /> Editar
-            </button>
+      <Modal open={confirmar} title={`Marcar ${grupo} como verificado`} onClose={() => setConfirmar(false)}>
+        <div className="flex flex-col gap-4">
+          {n ? (
+            <>
+              <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-bg px-3.5 py-3">
+                <Icon icon="ph:warning-circle-fill" width={20} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+                <p className="text-[13.5px] leading-relaxed text-ink">
+                  O grupo será marcado como <strong className="font-semibold">verificado com {plural(n, 'pendência', 'pendências')}</strong>. Os demais campos ficam conferidos; {n === 1 ? 'o campo pendenciado segue' : 'os campos pendenciados seguem'} para o profissional corrigir.
+                </p>
+              </div>
+              <ul className="flex flex-col gap-2">
+                {pendencias.map((p) => (
+                  <li key={p.id} className="rounded-lg border border-border px-3 py-2 text-[12.5px] leading-snug">
+                    <p className="font-semibold text-ink">{p.campo.label}</p>
+                    <p className="text-ink-secondary">{p.pedido}</p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success-bg px-3.5 py-3">
+              <Icon icon="ph:check-circle-fill" width={20} className="mt-0.5 shrink-0 text-success" aria-hidden />
+              <p className="text-[13.5px] leading-relaxed text-ink">
+                O grupo será marcado como <strong className="font-semibold">verificado, sem pendências</strong>: todos os campos de {grupo} foram conferidos e estão corretos.
+              </p>
+            </div>
           )}
-        </div>
-      )}
-      {/* Observação de uma verificação (ex.: onde o registro foi consultado) */}
-      {!divergente && v.obs && !editando && <p className="mt-1.5 text-[12.5px] leading-snug text-ink-secondary">{v.obs}</p>}
-
-      {editando && (
-        <div className="mt-2 flex flex-col gap-2">
-          <label className="block">
-            <span className="mb-1 block text-[12.5px] font-semibold text-ink">{divergente ? 'Editar a divergência' : 'O que está divergente?'}</span>
-            <textarea rows={3} autoFocus value={obs} onChange={(e) => setObs(e.target.value)} className={inputCls} placeholder="Ex.: o nome no documento é diferente do nome no CRP." />
-          </label>
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setEditando(false)}>Cancelar</Button>
-            <Button size="sm" variant="danger" disabled={!obs.trim() || salvando || (divergente && obs.trim() === (v.obs ?? '').trim())} onClick={() => void salvar('divergente', obs)}>
-              {divergente ? 'Salvar alteração' : 'Registrar divergência'}
-            </Button>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="ghost" onClick={() => setConfirmar(false)}>Cancelar e continuar avaliando</Button>
+            <Button iconLeft="ph:check-bold" disabled={salvando} onClick={() => void salvar('verificado')}>{n ? 'Verificar com pendências' : 'Marcar como verificado'}</Button>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   )
 }
 
-/* ── Painel lateral: progresso, entrevista e decisão ── */
+/* ── Coluna da análise ── */
 export function PainelAnalise({ d, onMudou }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void> }) {
-  const editavel = d.status === 'para-analise' || d.status === 'em-analise'
-  const itens = itensVerificacao(d)
-  const verificados = itens.filter((i) => d.analise.itens[i].status === 'verificado').length
-  const falta = pendenciasAprovacao(d)
+  const daEmpresa = d.fase === 'empresa'
+  const editavel = daEmpresa ? d.status === 'validacao' : d.status === 'para-analise' || d.status === 'em-analise'
+  // Cadastro visto como histórico (aprovado; a conferência atual é a da empresa).
+  const historico = !daEmpresa && (['aprovado', 'validacao', 'validacao-ajuste'] as const).some((s) => s === d.status)
   const [decisao, setDecisao] = useState<MngDecisaoCadastro['tipo'] | null>(null)
-  const ultima = d.analise.decisoes[d.analise.decisoes.length - 1]
+  const [obs, setObs] = useState('')
+  const r = d.analise.rodadas[d.analise.rodadas.length - 1]
+  const rodadaRespondida = editavel && r?.respondidaEm && d.analise.pendencias.some((p) => p.rodada === r.numero && p.status === 'respondida') ? r : undefined
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Situação, quando já houve decisão */}
-      {!editavel && ultima && <Situacao d={d} onMudou={onMudou} onReabrir={() => setDecisao('reabrir')} />}
-
-      {/* Checklist */}
-      <section className="rounded-lg border border-border bg-surface p-4">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="font-heading text-[14px] font-semibold text-ink">Verificação</h3>
-          <span className="font-mono text-[12px] text-ink-secondary">{verificados} de {itens.length}</span>
-        </div>
-        <div className="mb-3 h-1.5 overflow-hidden rounded-pill bg-surface-2"><div className="h-full rounded-pill bg-success transition-all" style={{ width: `${(verificados / itens.length) * 100}%` }} /></div>
-        <ul className="flex flex-col gap-1">
-          {itens.map((i) => {
-            const ui = VERIF_UI[d.analise.itens[i].status]
-            return (
-              <li key={i}>
-                <a href={`#${ancoraItem(i)}`} className="flex items-center gap-2 rounded px-1.5 py-1 text-[13px] text-ink transition-colors hover:bg-surface-hover">
-                  <Icon icon={ui.icon} width={16} className={ui.cls} aria-hidden /> {VERIF_ITEM_LABEL[i]}
-                  <span className={`ml-auto text-[11.5px] ${ui.cls}`}>{ui.label}</span>
-                </a>
-              </li>
-            )
-          })}
-          {!d.cadastro.temCnpj && (
-            <li className="flex items-center gap-2 px-1.5 py-1 text-[13px] text-ink-secondary">
-              <Icon icon={d.analise.empresaConfirmada ? 'ph:check-circle-fill' : 'ph:hourglass-medium-bold'} width={16} className={d.analise.empresaConfirmada ? 'text-success-ink' : 'text-warning-ink'} aria-hidden /> Empresa (PJ)
-              <span className="ml-auto text-[11.5px]">{d.analise.empresaConfirmada ? 'Confirmada' : 'Depois da aprovação'}</span>
-            </li>
-          )}
-        </ul>
-        <p className="mt-3 flex items-start gap-1.5 text-[11.5px] leading-snug text-ink-muted"><Icon icon="ph:hand-bold" width={13} className="mt-px shrink-0" aria-hidden /> Verificação manual no MVP. A automação está no roadmap.</p>
-      </section>
-
-      {/* Entrevista */}
-      <EntrevistaCard d={d} editavel={editavel} onMudou={onMudou} />
-
-      {/* Decisão */}
-      {editavel && (
-        <section className="rounded-lg border border-border bg-surface p-4">
-          <h3 className="mb-2 font-heading text-[14px] font-semibold text-ink">Decisão</h3>
-          {falta.length > 0 && (
-            <p className="mb-3 text-[12.5px] leading-snug text-ink-secondary">Para aprovar, falta {falta.join(', ')}.</p>
-          )}
-          {!d.cadastro.temCnpj && falta.length === 0 && (
-            <p className="mb-3 text-[12.5px] leading-snug text-warning-ink">Sem CNPJ: o profissional pode ser aprovado, mas só atende depois que a empresa for registrada.</p>
-          )}
-          <div className="flex flex-col gap-2">
-            <Button fullWidth iconLeft="ph:check-bold" disabled={falta.length > 0} onClick={() => setDecisao('aprovar')}>Aprovar</Button>
-            <Button fullWidth variant="secondary" iconLeft="ph:arrow-u-up-left-bold" onClick={() => setDecisao('ajuste')}>Devolver para ajuste</Button>
-            <Button fullWidth variant="ghost" iconLeft="ph:x-bold" onClick={() => setDecisao('reprovar')}>Reprovar</Button>
-          </div>
+      {daEmpresa ? (
+        <>
+          {d.status === 'validacao-ajuste' && <SituacaoAjuste d={d} />}
+          {d.status === 'aprovado' && <Aviso titulo="Aguardando a empresa" icon="ph:hourglass-medium-bold" texto="Cadastro e entrevista aprovados. O profissional ainda não enviou a empresa: a conferência fica disponível quando ele enviar o cartão CNPJ e a conta no nome dela." />}
+          {d.status === 'validacao' && <Aviso titulo="Empresa para conferir" icon="ph:buildings-bold" texto={`Enviada${d.analise.enviadaEm ? ` em ${fmtData(d.analise.enviadaEm)}` : ''}. Confira o cartão CNPJ e a conta e, ao fim, habilite o profissional ou devolva para ajuste.`} />}
+        </>
+      ) : historico ? (
+        <ResumoCadastro d={d} />
+      ) : (
+        <>
+          {(d.status === 'requer-ajuste' || d.status === 'expirado') && <SituacaoAjuste d={d} />}
+          {d.status === 'reprovado' && d.analise.decisoes.length > 0 && <Reprovado d={d} onReabrir={() => setDecisao('reabrir')} />}
+          {d.status === 'entrevista' && <EtapaEntrevista d={d} onMudou={onMudou} onDecidir={setDecisao} />}
+        </>
+      )}
+      {rodadaRespondida && (
+        <section className="rounded-lg border border-primary/30 bg-primary-50 p-4">
+          <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-primary dark:text-primary-300"><Icon icon="ph:chat-circle-dots-bold" width={17} aria-hidden /> Ajustes recebidos · rodada {rodadaRespondida.numero}</p>
+          <p className="mt-1 text-[12.5px] leading-snug text-ink">Reenviado em {fmtData(rodadaRespondida.respondidaEm)}. Abra cada campo corrigido para aceitar a correção ou manter a pendência.</p>
+          {rodadaRespondida.comentario && <p className="mt-2 border-t border-primary/20 pt-2 text-[12px] leading-snug text-ink-secondary">Recado do profissional: “{rodadaRespondida.comentario}”</p>}
         </section>
       )}
 
-      {/* Histórico */}
+      <Checklist d={d} editavel={editavel} />
+      {editavel && <Conclusao d={d} obs={obs} setObs={setObs} onDecidir={setDecisao} />}
+
+      <ComunicacaoCard d={d} />
+
       {d.analise.decisoes.length > 0 && (
         <section className="rounded-lg border border-border bg-surface p-4">
           <h3 className="mb-2 font-heading text-[14px] font-semibold text-ink">Histórico</h3>
@@ -183,159 +159,345 @@ export function PainelAnalise({ d, onMudou }: { d: MngProfissionalDetalhe; onMud
         </section>
       )}
 
-      <DecisaoModal tipo={decisao} d={d} onClose={() => setDecisao(null)} onDecidido={async () => { setDecisao(null); await onMudou() }} />
+      <DecisaoModal tipo={decisao} d={d} texto={obs} onClose={() => setDecisao(null)} onDecidido={async () => { setDecisao(null); setObs(''); await onMudou() }} />
     </div>
   )
 }
 
-/* Situação depois da decisão (aprovado, requer ajuste, reprovado). */
-function Situacao({ d, onMudou, onReabrir }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void>; onReabrir: () => void }) {
-  const [empresa, setEmpresa] = useState(false)
-  const ultima = d.analise.decisoes[d.analise.decisoes.length - 1]!
-  const semEmpresa = !d.cadastro.temCnpj && !d.analise.empresaConfirmada
+const ICONE_PEND: Record<PendenciaCadastro['status'], { icon: string; cls: string; label: string }> = {
+  rascunho: { icon: 'ph:warning-circle-fill', cls: 'text-warning', label: 'para enviar' },
+  aberta: { icon: 'ph:hourglass-medium-fill', cls: 'text-warning', label: 'com o profissional' },
+  respondida: { icon: 'ph:chat-circle-dots-fill', cls: 'text-primary dark:text-primary-300', label: 'para conferir' },
+  aceita: { icon: 'ph:check-circle-fill', cls: 'text-success', label: 'aceita' },
+  mantida: { icon: 'ph:flag-bold', cls: 'text-ink-muted', label: 'mantida' },
+}
 
-  if (d.status === 'aprovado') {
-    return (
-      <section className="rounded-lg border border-primary/30 bg-primary-50 p-4">
-        <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-primary dark:text-primary-300"><Icon icon="ph:rocket-launch-bold" width={17} aria-hidden /> Aprovado em {fmtData(ultima.em)}</p>
-        <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">Aguardando a ativação da conta pelo profissional (dados bancários, perfil e vídeo).</p>
-        {semEmpresa ? (
-          <div className="mt-3 rounded-lg border border-warning/30 bg-warning-bg p-3">
-            <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-warning-ink"><Icon icon="ph:hourglass-medium-bold" width={14} aria-hidden /> Aguardando empresa (CNPJ)</p>
-            <p className="mt-1 text-[12px] leading-snug text-ink-secondary">Não entra nos matches até a empresa ser registrada.</p>
-            <Button size="sm" variant="secondary" className="mt-2" iconLeft="ph:buildings-bold" onClick={() => setEmpresa(true)}>Registrar empresa</Button>
-          </div>
-        ) : d.analise.empresaConfirmada && (
-          <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-success-ink"><Icon icon="ph:check-circle-bold" width={14} aria-hidden /> Empresa registrada: {d.analise.empresaConfirmada.razaoSocial} · {d.analise.empresaConfirmada.cnpj}</p>
+/** Totalizador de pendências + checklist por grupo, com as pendências de cada grupo. */
+function Checklist({ d, editavel }: { d: MngProfissionalDetalhe; editavel: boolean }) {
+  const itens = itensVerificacao(d)
+  const verificados = itens.filter((i) => d.analise.itens[i]?.status === 'verificado').length
+  const ps = d.analise.pendencias.filter((p) => p.status !== 'mantida')
+  const abertas = ps.filter(pendenciaEmAberto)
+  const contagem = {
+    rascunho: abertas.filter((p) => p.status === 'rascunho').length,
+    aberta: abertas.filter((p) => p.status === 'aberta').length,
+    respondida: abertas.filter((p) => p.status === 'respondida').length,
+  }
+  const grupos: PendenciaSecao[] = [...itens, ...GRUPOS_EXTRA.filter((g) => ps.some((p) => p.secao === g))]
+  const detalhe = [
+    contagem.rascunho && `${contagem.rascunho} para enviar`,
+    contagem.aberta && `${contagem.aberta} com o profissional`,
+    contagem.respondida && `${contagem.respondida} para conferir`,
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <section className="rounded-lg border border-border bg-surface p-4">
+      <h3 className="font-heading text-[14px] font-semibold text-ink">{d.fase === 'empresa' ? 'Conferência da empresa' : 'Análise do cadastro'}</h3>
+
+      {/* Totalizador */}
+      <div className={`mt-2.5 flex items-center gap-3 rounded-lg px-3 py-2.5 ${abertas.length ? 'bg-warning-bg' : 'bg-surface-2/70'}`}>
+        <span className={`font-heading text-[28px] font-bold leading-none ${abertas.length ? 'text-warning-ink' : 'text-ink-muted'}`}>{abertas.length}</span>
+        <div className="min-w-0 text-[12.5px] leading-snug">
+          <p className="font-semibold text-ink">{abertas.length === 1 ? 'pendência' : 'pendências'} {d.fase === 'empresa' ? 'na empresa' : 'no cadastro'}</p>
+          <p className="text-ink-secondary">{detalhe || (editavel ? 'Para registrar, use a bandeira ao lado de cada campo.' : 'Nenhuma em aberto.')}</p>
+        </div>
+      </div>
+
+      <div className="mb-1 mt-3.5 flex items-center justify-between text-[12px] text-ink-secondary">
+        <span>Grupos verificados</span><span className="font-mono">{verificados} de {itens.length}</span>
+      </div>
+      <div className="mb-3 h-1.5 overflow-hidden rounded-pill bg-surface-2"><div className="h-full rounded-pill bg-success transition-all" style={{ width: `${(verificados / itens.length) * 100}%` }} /></div>
+
+      <ul className="flex flex-col gap-1">
+        {grupos.map((g) => {
+          const doGrupo = ps.filter((p) => p.secao === g)
+          const nAbertas = doGrupo.filter(pendenciaEmAberto).length
+          const v = g in d.analise.itens ? d.analise.itens[g as MngVerifItem] : undefined
+          const ok = v?.status === 'verificado'
+          const ui = !v ? { icon: 'ph:list-bullets-bold', cls: 'text-ink-muted', label: '' }
+            : ok ? (nAbertas ? { icon: 'ph:warning-circle-fill', cls: 'text-warning-ink', label: 'Verificado' } : { icon: 'ph:check-circle-fill', cls: 'text-success-ink', label: 'Verificado' })
+            : { icon: 'ph:circle-dashed-bold', cls: 'text-ink-muted', label: 'Não verificado' }
+          return (
+            <li key={g}>
+              <a href={`#${ancoraSecao(g)}`} className="flex items-center gap-2 rounded px-1.5 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-hover">
+                <Icon icon={ui.icon} width={16} className={ui.cls} aria-hidden />
+                <span className="font-medium">{g in d.analise.itens ? VERIF_ITEM_LABEL[g as MngVerifItem] : SECAO_LABEL[g]}</span>
+                <span className={`ml-auto text-[11.5px] ${ui.cls}`}>{ui.label}{nAbertas ? `${ui.label ? ' · ' : ''}${plural(nAbertas, 'pendência', 'pendências')}` : ''}</span>
+              </a>
+              {doGrupo.length > 0 && (
+                <ul className="mb-1.5 ml-[26px] flex flex-col gap-1 border-l-2 border-border pl-2.5">
+                  {doGrupo.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" onClick={() => abrirPendencia(p.alvo)} className="w-full rounded px-1.5 py-1 text-left transition-colors hover:bg-surface-hover">
+                        <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink">
+                          <Icon icon={ICONE_PEND[p.status].icon} width={14} className={`shrink-0 ${ICONE_PEND[p.status].cls}`} aria-hidden />
+                          <span className={`truncate ${p.status === 'aceita' ? 'text-ink-muted line-through' : ''}`}>{p.campo.label}</span>
+                          <span className="ml-auto shrink-0 text-[10.5px] font-normal text-ink-muted">{ICONE_PEND[p.status].label}</span>
+                        </span>
+                        {p.status !== 'aceita' && <span className="mt-0.5 line-clamp-2 block pl-[20px] text-[12px] leading-snug text-ink-secondary">{p.pedido}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
+        {d.fase !== 'empresa' && !itens.includes('empresa') && (
+          <li className="flex items-center gap-2 px-1.5 py-1.5 text-[13px] text-ink-secondary">
+            <Icon icon="ph:hourglass-medium-bold" width={16} className="text-warning-ink" aria-hidden /> {VERIF_ITEM_LABEL.empresa}
+            <span className="ml-auto text-[11.5px]">Depois da aprovação</span>
+          </li>
         )}
-        <EmpresaModal open={empresa} id={d.id} onClose={() => setEmpresa(false)} onSalvo={async () => { setEmpresa(false); await onMudou() }} />
+      </ul>
+      <p className="mt-3 flex items-start gap-1.5 text-[11.5px] leading-snug text-ink-muted"><Icon icon="ph:hand-bold" width={13} className="mt-px shrink-0" aria-hidden /> Verificação manual no MVP. A automação está no roadmap.</p>
+    </section>
+  )
+}
+
+/** Fim da revisão: observação geral e decisão. Só aparece com todos os grupos
+   verificados e nenhuma correção por conferir. Com pendências, as opções são
+   devolver para ajuste ou reprovar; sem pendências, aprovar ou reprovar. */
+function Conclusao({ d, obs, setObs, onDecidir }: { d: MngProfissionalDetalhe; obs: string; setObs: (v: string) => void; onDecidir: (t: MngDecisaoCadastro['tipo']) => void }) {
+  const falta = pendenciasRevisao(d)
+  const paraEnviar = d.analise.pendencias.filter((p) => p.status === 'rascunho').length
+  const podeAprovar = pendenciasAprovacao(d).length === 0
+
+  if (falta.length) {
+    return (
+      <section className="rounded-lg border border-dashed border-border-strong bg-surface p-4">
+        <p className="flex items-center gap-2 font-heading text-[13.5px] font-semibold text-ink"><Icon icon="ph:list-checks-bold" width={16} className="text-ink-muted" aria-hidden /> Concluir a análise</p>
+        <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">A decisão fica disponível ao fim da revisão. Falta {falta.join(', ')}.</p>
       </section>
     )
   }
-  const reprovado = d.status === 'reprovado'
   return (
-    <section className={`rounded-lg border p-4 ${reprovado ? 'border-danger/30 bg-danger-bg' : 'border-warning/30 bg-warning-bg'}`}>
-      <p className={`font-heading text-[14px] font-semibold ${reprovado ? 'text-danger-ink' : 'text-warning-ink'}`}>{reprovado ? 'Cadastro reprovado' : 'Devolvido para ajuste'} em {fmtData(ultima.em)}</p>
-      {ultima.motivo && <p className="mt-1 text-[12.5px] leading-snug text-ink">{ultima.motivo}</p>}
+    <section className="rounded-lg border border-border bg-surface p-4">
+      <h3 className="font-heading text-[14px] font-semibold text-ink">Concluir a análise</h3>
+      <p className="mb-3 mt-0.5 text-[12.5px] leading-snug text-ink-secondary">
+        {paraEnviar ? `Revisão concluída com ${plural(paraEnviar, 'pendência', 'pendências')}. Devolva para o profissional corrigir ou reprove ${d.fase === 'empresa' ? 'o profissional' : 'o cadastro'}.` : 'Revisão concluída, sem pendências.'}
+      </p>
+      <label className="block">
+        <span className="mb-1 block text-[12.5px] font-semibold text-ink">Observação geral</span>
+        <textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} className={inputCls}
+          placeholder={paraEnviar ? 'Ex.: seu cadastro está quase pronto. Falta só regularizar os itens abaixo.' : 'Ex.: documentação completa; seguir para a entrevista.'} />
+        <span className="mt-1 block text-[11.5px] leading-snug text-ink-muted">Ao devolver para ajuste, o profissional recebe este texto por e-mail. Ao aprovar ou reprovar, ele fica só no registro interno.</span>
+      </label>
+      <div className="mt-3 flex flex-col gap-2">
+        {paraEnviar
+          ? <Button fullWidth iconLeft="ph:arrow-u-up-left-bold" onClick={() => onDecidir('ajuste')}>Devolver para ajuste ({paraEnviar})</Button>
+          : podeAprovar && (d.fase === 'empresa'
+            ? <Button fullWidth iconLeft="ph:rocket-launch-bold" onClick={() => onDecidir('aprovar')}>Habilitar profissional</Button>
+            : <Button fullWidth iconLeft="ph:check-bold" onClick={() => onDecidir('aprovar-cadastro')}>Aprovar cadastro</Button>)}
+        <Button fullWidth variant="ghost" iconLeft="ph:x-bold" disabled={!obs.trim()} onClick={() => onDecidir('reprovar')}>Reprovar</Button>
+        {!obs.trim() && <p className="-mt-1 text-center text-[11.5px] text-ink-muted">Para reprovar, escreva o motivo na observação geral.</p>}
+      </div>
+    </section>
+  )
+}
+
+/* ── Etapa da entrevista (depois do cadastro aprovado) ──
+   Agendada fora da plataforma no MVP; aqui se registra a data e a hora, o
+   resultado e, por fim, a decisão sobre o profissional. */
+function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void>; onDecidir: (t: MngDecisaoCadastro['tipo']) => void }) {
+  const salvo = d.analise.entrevista
+  const [e, setE] = useState<MngEntrevista>(salvo)
+  const [editando, setEditando] = useState<'agenda' | 'resultado' | null>(salvo.status === 'a-agendar' ? 'agenda' : null)
+  const [salvando, setSalvando] = useState(false)
+  const aprovadoEm = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro')?.em
+  const salvar = async (novo: MngEntrevista) => {
+    setSalvando(true)
+    await mngProfissionalService.salvarEntrevista(d.id, novo)
+    setSalvando(false)
+    setEditando(null)
+    await onMudou()
+  }
+  const quando = salvo.data ? `${fmtData(salvo.data)}${salvo.hora ? ` às ${salvo.hora}` : ''}` : ''
+
+  return (
+    <>
+      <section className="rounded-lg border border-success/30 bg-success-bg p-4">
+        <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-success-ink"><Icon icon="ph:check-circle-bold" width={17} aria-hidden /> Cadastro aprovado{aprovadoEm ? ` em ${fmtData(aprovadoEm)}` : ''}</p>
+        <p className="mt-1 text-[12.5px] leading-snug text-ink">Próxima etapa: a entrevista. Depois dela, a decisão final habilita o profissional.</p>
+      </section>
+
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-heading text-[14px] font-semibold text-ink">Entrevista</h3>
+          <Badge tone={salvo.status === 'realizada' ? 'success' : salvo.status === 'agendada' ? 'primary' : 'warning'}>
+            {salvo.status === 'realizada' ? 'Realizada' : salvo.status === 'agendada' ? 'Agendada' : 'A agendar'}
+          </Badge>
+        </div>
+
+        {editando === 'agenda' && (
+          <div className="mt-3 flex flex-col gap-3">
+            <p className="text-[12.5px] leading-snug text-ink-secondary">Combine o horário por WhatsApp ou e-mail ({d.cadastro.telefone ? `${d.cadastro.telefone} · ` : ''}{d.cadastro.email}) e registre aqui.</p>
+            <div className="grid grid-cols-[1fr_110px] gap-2">
+              <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Data</span><input type="date" value={e.data ?? ''} onChange={(ev) => setE((x) => ({ ...x, data: ev.target.value }))} className={inputCls} /></label>
+              <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Hora</span><input type="time" value={e.hora ?? ''} onChange={(ev) => setE((x) => ({ ...x, hora: ev.target.value }))} className={inputCls} /></label>
+            </div>
+            <div className="flex justify-end gap-2">
+              {salvo.status !== 'a-agendar' && <Button size="sm" variant="ghost" onClick={() => { setE(salvo); setEditando(null) }}>Cancelar</Button>}
+              <Button size="sm" iconLeft="ph:calendar-check-bold" disabled={!e.data || !e.hora || salvando} onClick={() => void salvar({ ...e, status: 'agendada' })}>{salvo.status === 'a-agendar' ? 'Registrar agendamento' : 'Salvar nova data'}</Button>
+            </div>
+          </div>
+        )}
+
+        {salvo.status === 'agendada' && editando === null && (
+          <div className="mt-2">
+            <p className="flex items-center gap-1.5 text-[13.5px] text-ink"><Icon icon="ph:calendar-blank-bold" width={15} className="text-ink-muted" aria-hidden /> {quando}</p>
+            <div className="mt-3 flex flex-col gap-2">
+              <Button size="sm" fullWidth iconLeft="ph:clipboard-text-bold" onClick={() => { setE({ ...salvo, status: 'realizada' }); setEditando('resultado') }}>Registrar entrevista realizada</Button>
+              <Button size="sm" fullWidth variant="ghost" iconLeft="ph:calendar-dots-bold" onClick={() => { setE(salvo); setEditando('agenda') }}>Reagendar</Button>
+            </div>
+          </div>
+        )}
+
+        {editando === 'resultado' && (
+          <div className="mt-3 flex flex-col gap-3">
+            <p className="text-[12.5px] text-ink-secondary">Entrevista de {quando}.</p>
+            <fieldset>
+              <legend className="mb-1 text-[12.5px] font-semibold text-ink">Recomendação</legend>
+              <div className="flex gap-2">
+                {([['favoravel', 'Favorável'], ['desfavoravel', 'Desfavorável']] as const).map(([v, l]) => (
+                  <button key={v} type="button" aria-pressed={e.recomendacao === v} onClick={() => setE((x) => ({ ...x, recomendacao: v }))}
+                    className={`flex-1 rounded-pill border-[1.5px] px-3 py-1.5 font-heading text-[12.5px] font-medium transition-colors ${e.recomendacao === v ? (v === 'favoravel' ? 'border-success bg-success-bg text-success-ink' : 'border-danger bg-danger-bg text-danger-ink') : 'border-border bg-surface text-ink-secondary hover:border-border-strong'}`}>{l}</button>
+                ))}
+              </div>
+            </fieldset>
+            <label className="block">
+              <span className="mb-1 block text-[12.5px] font-semibold text-ink">Parecer</span>
+              <textarea rows={3} value={e.parecer ?? ''} onChange={(ev) => setE((x) => ({ ...x, parecer: ev.target.value }))} className={inputCls} placeholder="Impressões sobre postura, manejo clínico e encaixe com a YNA." />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => { setE(salvo); setEditando(null) }}>Cancelar</Button>
+              <Button size="sm" iconLeft="ph:check-bold" disabled={!e.recomendacao || !e.parecer?.trim() || salvando} onClick={() => void salvar({ ...e, status: 'realizada' })}>Salvar resultado</Button>
+            </div>
+          </div>
+        )}
+
+        {salvo.status === 'realizada' && editando === null && (
+          <div className="mt-2">
+            <p className="text-[12.5px] text-ink-secondary">{quando}</p>
+            <div className="mt-1.5"><Badge tone={salvo.recomendacao === 'favoravel' ? 'success' : 'danger'}>{salvo.recomendacao === 'favoravel' ? 'Favorável' : 'Desfavorável'}</Badge></div>
+            {salvo.parecer && <p className="mt-1.5 text-[12.5px] leading-snug text-ink">{salvo.parecer}</p>}
+            <button type="button" onClick={() => { setE(salvo); setEditando('resultado') }} className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:pencil-simple-bold" width={13} aria-hidden /> Editar resultado</button>
+          </div>
+        )}
+      </section>
+
+      {salvo.status === 'realizada' && (
+        <section className="rounded-lg border border-border bg-surface p-4">
+          <h3 className="mb-1 font-heading text-[14px] font-semibold text-ink">Decisão</h3>
+          <p className="mb-3 text-[12.5px] leading-snug text-ink-secondary">
+            {salvo.recomendacao === 'favoravel'
+              ? (d.cadastro.temCnpj ? 'Aprovar habilita o profissional: a conta fica ativa.' : 'Ainda sem empresa: aprovar conclui o cadastro, e o profissional só fica habilitado depois de enviar a empresa e a YNA conferir.')
+              : 'A recomendação da entrevista foi desfavorável.'}
+          </p>
+          <div className="flex flex-col gap-2">
+            {salvo.recomendacao === 'favoravel' && <Button fullWidth iconLeft="ph:check-bold" onClick={() => onDecidir('aprovar')}>Aprovar profissional</Button>}
+            <Button fullWidth variant={salvo.recomendacao === 'favoravel' ? 'ghost' : 'danger'} iconLeft="ph:x-bold" onClick={() => onDecidir('reprovar')}>Reprovar</Button>
+          </div>
+        </section>
+      )}
+    </>
+  )
+}
+
+/* Cadastro reprovado: motivo interno e a opção de reabrir. */
+function Reprovado({ d, onReabrir }: { d: MngProfissionalDetalhe; onReabrir: () => void }) {
+  const ultima = d.analise.decisoes[d.analise.decisoes.length - 1]!
+  return (
+    <section className="rounded-lg border border-danger/30 bg-danger-bg p-4">
+      <p className="font-heading text-[14px] font-semibold text-danger-ink">Reprovado em {fmtData(ultima.em)}</p>
+      {ultima.motivo && <p className="mt-1 text-[12.5px] leading-snug text-ink"><span className="font-semibold">Motivo interno:</span> {ultima.motivo}</p>}
+      <p className="mt-1.5 text-[12px] text-ink-secondary">O profissional recebeu um e-mail neutro, sem o motivo, e ficou na base de talentos.</p>
       <Button size="sm" variant="secondary" className="mt-3" iconLeft="ph:arrow-counter-clockwise-bold" onClick={onReabrir}>Reabrir análise</Button>
     </section>
   )
 }
 
-/* Entrevista — agendada fora da plataforma; aqui só o registro. */
-function EntrevistaCard({ d, editavel, onMudou }: { d: MngProfissionalDetalhe; editavel: boolean; onMudou: () => Promise<void> }) {
-  const [e, setE] = useState<MngEntrevista>(d.analise.entrevista)
-  const [salvando, setSalvando] = useState(false)
-  const mudou = JSON.stringify(e) !== JSON.stringify(d.analise.entrevista)
-  const valido = e.status === 'a-agendar' || (e.data && (e.status === 'agendada' || (e.recomendacao && e.parecer?.trim())))
-  const salvar = async () => {
-    setSalvando(true)
-    await mngProfissionalService.salvarEntrevista(d.id, e)
-    setSalvando(false)
-    await onMudou()
-  }
-  const STATUS = [['a-agendar', 'A agendar'], ['agendada', 'Agendada'], ['realizada', 'Realizada']] as const
-
-  if (!editavel) {
-    const x = d.analise.entrevista
-    return (
-      <section className="rounded-lg border border-border bg-surface p-4">
-        <h3 className="mb-1 font-heading text-[14px] font-semibold text-ink">Entrevista</h3>
-        <p className="text-[13px] text-ink">{STATUS.find(([v]) => v === x.status)?.[1]}{x.data ? ` · ${fmtData(x.data)}` : ''}</p>
-        {x.recomendacao && <div className="mt-1.5"><Badge tone={x.recomendacao === 'favoravel' ? 'success' : 'danger'}>{x.recomendacao === 'favoravel' ? 'Favorável' : 'Desfavorável'}</Badge></div>}
-        {x.parecer && <p className="mt-1.5 text-[12.5px] leading-snug text-ink-secondary">{x.parecer}</p>}
-      </section>
-    )
-  }
-
-  return (
-    <section className="rounded-lg border border-border bg-surface p-4">
-      <h3 className="font-heading text-[14px] font-semibold text-ink">Entrevista</h3>
-      <p className="mb-3 mt-0.5 text-[12px] leading-snug text-ink-secondary">Combine o horário por WhatsApp ou e-mail ({d.cadastro.email}{d.cadastro.telefone ? ` · ${d.cadastro.telefone}` : ''}) e registre aqui.</p>
-      <div className="mb-3 flex gap-1 rounded-lg bg-surface-2 p-1" role="radiogroup" aria-label="Situação da entrevista">
-        {STATUS.map(([v, l]) => (
-          <button key={v} type="button" role="radio" aria-checked={e.status === v} onClick={() => setE((x) => ({ ...x, status: v }))}
-            className={`flex-1 rounded-lg px-2 py-1.5 font-heading text-[12.5px] font-semibold transition-all ${e.status === v ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'}`}>{l}</button>
-        ))}
-      </div>
-      {e.status !== 'a-agendar' && (
-        <div className="flex flex-col gap-3">
-          <label className="block">
-            <span className="mb-1 block text-[12.5px] font-semibold text-ink">{e.status === 'agendada' ? 'Data marcada' : 'Data da entrevista'}</span>
-            <input type="date" value={e.data ?? ''} onChange={(ev) => setE((x) => ({ ...x, data: ev.target.value }))} className={inputCls} />
-          </label>
-          {e.status === 'realizada' && (
-            <>
-              <fieldset>
-                <legend className="mb-1 text-[12.5px] font-semibold text-ink">Recomendação</legend>
-                <div className="flex gap-2">
-                  {([['favoravel', 'Favorável'], ['desfavoravel', 'Desfavorável']] as const).map(([v, l]) => (
-                    <button key={v} type="button" aria-pressed={e.recomendacao === v} onClick={() => setE((x) => ({ ...x, recomendacao: v }))}
-                      className={`flex-1 rounded-pill border-[1.5px] px-3 py-1.5 font-heading text-[12.5px] font-medium transition-colors ${e.recomendacao === v ? (v === 'favoravel' ? 'border-success bg-success-bg text-success-ink' : 'border-danger bg-danger-bg text-danger-ink') : 'border-border bg-surface text-ink-secondary hover:border-border-strong'}`}>{l}</button>
-                  ))}
-                </div>
-              </fieldset>
-              <label className="block">
-                <span className="mb-1 block text-[12.5px] font-semibold text-ink">Parecer</span>
-                <textarea rows={3} value={e.parecer ?? ''} onChange={(ev) => setE((x) => ({ ...x, parecer: ev.target.value }))} className={inputCls} placeholder="Impressões sobre postura, manejo clínico e encaixe com a YNA." />
-              </label>
-            </>
-          )}
-        </div>
-      )}
-      {mudou && <Button size="sm" fullWidth className="mt-3" disabled={!valido || salvando} onClick={() => void salvar()}>{salvando ? 'Salvando…' : 'Salvar entrevista'}</Button>}
-    </section>
-  )
-}
-
-/* Confirmação da decisão — motivo obrigatório para devolver e reprovar. */
-function DecisaoModal({ tipo, d, onClose, onDecidido }: { tipo: MngDecisaoCadastro['tipo'] | null; d: MngProfissionalDetalhe; onClose: () => void; onDecidido: () => Promise<void> }) {
-  const [motivo, setMotivo] = useState('')
+/* Confirmação da decisão, com a prévia do e-mail. O texto vem da observação
+   geral (coluna) e pode ser ajustado aqui. Devolver envia as pendências em
+   rascunho numa rodada de 15 dias; reprovar exige motivo. */
+function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: MngDecisaoCadastro['tipo'] | null; d: MngProfissionalDetalhe; texto: string; onClose: () => void; onDecidido: () => Promise<void> }) {
+  const [motivo, setMotivo] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
+  const [previa, setPrevia] = useState(false)
   if (!tipo) return null
-  const exigeMotivo = tipo === 'ajuste' || tipo === 'reprovar'
-  const divergencias = itensVerificacao(d).filter((i) => d.analise.itens[i].status === 'divergente')
-  const titulo = { aprovar: 'Aprovar cadastro', ajuste: 'Devolver para ajuste', reprovar: 'Reprovar cadastro', reabrir: 'Reabrir análise' }[tipo]
-  const fechar = () => { setMotivo(''); setErro(null); onClose() }
+  const m = motivo ?? texto
+  const ajuste = tipo === 'ajuste'
+  const comTexto = tipo !== 'aprovar' && tipo !== 'reabrir'
+  const daEmpresa = d.fase === 'empresa'
+  const titulo = { 'aprovar-cadastro': 'Aprovar cadastro', aprovar: daEmpresa ? 'Habilitar profissional' : 'Aprovar profissional', ajuste: 'Devolver para ajuste', reprovar: daEmpresa ? 'Reprovar profissional' : 'Reprovar cadastro', reabrir: 'Reabrir análise' }[tipo]
+  const fechar = () => { setMotivo(null); setErro(null); setPrevia(false); onClose() }
   const confirmar = async () => {
     setSalvando(true)
-    const r = await mngProfissionalService.decidir(d.id, tipo, motivo)
+    const r = await mngProfissionalService.decidir(d.id, tipo, m, d.fase)
     setSalvando(false)
     if (!r.ok) { setErro(r.erro); return }
-    setMotivo('')
+    setMotivo(null); setPrevia(false)
     await onDecidido()
   }
+  const rascunhos = d.analise.pendencias.filter((p) => p.status === 'rascunho')
+  const numero = d.analise.rodadas.length + 1
+  const prazo = somaDias(HOJE, PRAZO_AJUSTE_DIAS)
+  const emailPrevia = ajuste
+    ? emailDe({ ...d, analise: { ...d.analise, rodadas: [...d.analise.rodadas, { numero, enviadaEm: HOJE, prazo, mensagem: m.trim() || undefined, por: '' }], pendencias: d.analise.pendencias.map((p) => (p.status === 'rascunho' ? { ...p, rodada: numero, status: 'aberta' as const } : p)) } }, { template: 'ajuste-solicitado', rodada: numero, em: HOJE })
+    : tipo === 'aprovar' ? emailDe(d, { template: daEmpresa ? 'empresa-validada' : d.cadastro.temCnpj ? 'cadastro-aprovado' : 'aguardando-empresa', em: HOJE })
+    : tipo === 'reprovar' ? emailDe(d, { template: 'cadastro-reprovado', em: HOJE })
+    : null
 
   return (
-    <Modal open title={titulo} onClose={fechar}>
+    <Modal open title={titulo} onClose={fechar} size={ajuste || previa ? 'lg' : 'default'}>
       <div className="flex flex-col gap-4">
         <p className="text-[13.5px] leading-relaxed text-ink-secondary">
-          {tipo === 'aprovar' && (d.cadastro.temCnpj
-            ? <>{d.nome} passa para a ativação da conta: dados bancários, perfil e vídeo de apresentação.</>
-            : <>{d.nome} passa para a ativação da conta, mas <strong className="text-ink">só começa a atender depois que a empresa (CNPJ) for registrada</strong>.</>)}
-          {tipo === 'ajuste' && <>O profissional recebe o motivo e pode corrigir o cadastro e reenviar.</>}
-          {tipo === 'reprovar' && <>O profissional é avisado de que o cadastro não foi aprovado. Você pode reabrir a análise depois.</>}
-          {tipo === 'reabrir' && <>O cadastro volta para “Em análise”, com o checklist e a entrevista como estão.</>}
+          {tipo === 'aprovar-cadastro' && <>A análise do cadastro de {d.nome} termina sem pendências. A próxima etapa é a <strong className="text-ink">entrevista</strong>: combine o horário com o profissional e registre aqui.</>}
+          {tipo === 'aprovar' && daEmpresa && <>A empresa e a conta foram conferidas e {d.nome} fica habilitado(a) para atender. Como a plataforma ainda não foi liberada para os atendimentos, o e-mail avisa que ele(a) será comunicado(a) quando ela abrir.</>}
+          {tipo === 'aprovar' && !daEmpresa && (d.cadastro.temCnpj
+            ? <>{d.nome} fica habilitado(a) para atender e a conta fica ativa. Como a plataforma ainda não foi liberada para os atendimentos, o e-mail avisa que ele(a) será comunicado(a) quando ela abrir.</>
+            : <>{d.nome} é aprovado(a), mas <strong className="text-ink">só fica habilitado(a) depois de enviar a empresa e a conta no nome dela</strong>. O e-mail explica o próximo passo e indica o parceiro contábil.</>)}
+          {ajuste && <>{d.nome} recebe um e-mail com {rascunhos.length === 1 ? 'o campo pendenciado' : `os ${rascunhos.length} campos pendenciados`} e tem <strong className="text-ink">{PRAZO_AJUSTE_DIAS} dias, até {fmtData(prazo)}</strong>, para corrigir. Na tela de ajustes, ele vê só esses campos. Sem resposta no prazo, o cadastro expira.</>}
+          {tipo === 'reprovar' && <>O profissional recebe um e-mail neutro: neste momento não será possível incluí-lo no quadro de profissionais e os dados dele ficam na base de talentos. <strong className="text-ink">O e-mail não traz o motivo nem fala em reprovação.</strong> Você pode reabrir a análise depois.</>}
+          {tipo === 'reabrir' && <>O cadastro volta para “Em análise”, com o checklist como está.</>}
         </p>
-        {exigeMotivo && divergencias.length > 0 && (
-          <div className="rounded-lg bg-surface-2/60 px-3 py-2.5 text-[12.5px] text-ink-secondary">
-            <p className="mb-1 font-semibold text-ink">Divergências registradas</p>
-            <ul className="list-disc pl-4">{divergencias.map((i) => <li key={i}>{VERIF_ITEM_LABEL[i]}: {d.analise.itens[i].obs}</li>)}</ul>
+        {ajuste && (
+          <div className="rounded-lg border border-border">
+            <p className="border-b border-border bg-surface-2/60 px-3 py-2 text-[12px] font-semibold text-ink">Rodada {numero} · {plural(rascunhos.length, 'campo', 'campos')}</p>
+            <ul className="divide-y divide-border">
+              {rascunhos.map((p) => (
+                <li key={p.id} className="px-3 py-2 text-[12.5px] leading-snug">
+                  <span className="font-semibold text-ink">{p.campo.label}</span><span className="text-ink-muted"> · {SECAO_LABEL[p.secao]}</span>
+                  <p className="mt-0.5 text-ink-secondary">{p.pedido}</p>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
-        {exigeMotivo && (
+        {comTexto && (
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-semibold text-ink">Motivo <span className="font-normal text-ink-muted">(o profissional vê esta mensagem)</span></span>
-            <textarea rows={4} autoFocus value={motivo} onChange={(e) => { setMotivo(e.target.value); setErro(null) }} className={inputCls}
-              placeholder={tipo === 'ajuste' ? 'Ex.: envie a certidão de regularidade emitida nos últimos 30 dias.' : 'Ex.: o registro no conselho consta como cancelado.'} />
+            <span className="mb-1.5 block text-[13px] font-semibold text-ink">
+              {tipo === 'reprovar' ? <>Motivo <span className="font-normal text-ink-muted">(registro interno · não vai para o profissional)</span></>
+                : ajuste ? <>Observação geral <span className="font-normal text-ink-muted">(opcional · vai no e-mail e na tela de ajustes)</span></>
+                : <>Observação <span className="font-normal text-ink-muted">(opcional · fica no histórico)</span></>}
+            </span>
+            <textarea rows={2} value={m} onChange={(e) => { setMotivo(e.target.value); setErro(null) }} className={inputCls} />
           </label>
+        )}
+        {emailPrevia && (
+          <div>
+            <button type="button" onClick={() => setPrevia((v) => !v)} aria-expanded={previa} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300">
+              <Icon icon={previa ? 'ph:caret-up-bold' : 'ph:envelope-simple-bold'} width={14} aria-hidden /> {previa ? 'Ocultar prévia do e-mail' : 'Ver prévia do e-mail'}
+            </button>
+            {previa && <div className="mt-2"><EmailPreview email={emailPrevia} para={d.cadastro.email} /></div>}
+          </div>
         )}
         {erro && <p role="alert" className="text-[12.5px] font-medium text-danger-ink">{erro}</p>}
         <div className="flex gap-2">
           <Button variant="ghost" onClick={fechar}>Cancelar</Button>
-          <Button fullWidth variant={tipo === 'reprovar' ? 'danger' : 'primary'} disabled={salvando || (exigeMotivo && !motivo.trim())} onClick={() => void confirmar()}>
-            {salvando ? 'Salvando…' : titulo}
+          <Button fullWidth variant={tipo === 'reprovar' ? 'danger' : 'primary'} iconLeft={ajuste ? 'ph:paper-plane-tilt-bold' : undefined} disabled={salvando || (tipo === 'reprovar' && !m.trim())} onClick={() => void confirmar()}>
+            {salvando ? 'Enviando…' : ajuste ? 'Enviar pedido de ajuste' : titulo}
           </Button>
         </div>
       </div>
@@ -343,29 +505,31 @@ function DecisaoModal({ tipo, d, onClose, onDecidido }: { tipo: MngDecisaoCadast
   )
 }
 
-/* Registro da empresa de um aprovado que ainda não tinha CNPJ. */
-function EmpresaModal({ open, id, onClose, onSalvo }: { open: boolean; id: string; onClose: () => void; onSalvo: () => Promise<void> }) {
-  const [f, setF] = useState({ cnpj: '', razaoSocial: '', cartaoCnpj: '' })
-  const [salvando, setSalvando] = useState(false)
-  const valido = f.cnpj.trim() && f.razaoSocial.trim() && f.cartaoCnpj
-  const salvar = async () => {
-    setSalvando(true)
-    await mngProfissionalService.confirmarEmpresa(id, f)
-    setSalvando(false)
-    await onSalvo()
-  }
+/** Aviso da situação na conferência da empresa. */
+function Aviso({ titulo, texto, icon }: { titulo: string; texto: string; icon: string }) {
   return (
-    <Modal open={open} title="Registrar empresa" onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <p className="text-[13px] leading-relaxed text-ink-secondary">Confira no cartão CNPJ: situação ativa, atividade compatível com a profissão, o profissional como sócio ou titular, e que não é MEI.</p>
-        <label className="block"><span className="mb-1.5 block text-[13px] font-semibold text-ink">CNPJ</span><input className={inputCls} value={f.cnpj} onChange={(e) => setF((x) => ({ ...x, cnpj: e.target.value }))} placeholder="00.000.000/0000-00" inputMode="numeric" /></label>
-        <label className="block"><span className="mb-1.5 block text-[13px] font-semibold text-ink">Razão social</span><input className={inputCls} value={f.razaoSocial} onChange={(e) => setF((x) => ({ ...x, razaoSocial: e.target.value }))} /></label>
-        <CampoTipoInput c={{ id: 'cartao-cnpj-mng', label: 'Cartão CNPJ', tipo: 'file', obrigatorio: true, visibilidade: 'interno' }} valor={f.cartaoCnpj} onChange={(v) => setF((x) => ({ ...x, cartaoCnpj: v as string }))} />
-        <div className="flex gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-          <Button fullWidth iconLeft="ph:check-bold" disabled={!valido || salvando} onClick={() => void salvar()}>{salvando ? 'Salvando…' : 'Confirmar empresa'}</Button>
-        </div>
-      </div>
-    </Modal>
+    <section className="rounded-lg border border-primary/30 bg-primary-50 p-4">
+      <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-primary dark:text-primary-300"><Icon icon={icon} width={17} aria-hidden /> {titulo}</p>
+      <p className="mt-1 text-[12.5px] leading-snug text-ink">{texto}</p>
+    </section>
+  )
+}
+
+/** Cadastro visto como histórico: quando foi aprovado e o resultado da entrevista. */
+function ResumoCadastro({ d }: { d: MngProfissionalDetalhe }) {
+  const aprovCad = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro')
+  const aprov = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar')
+  const e = d.analise.entrevista
+  return (
+    <section className="rounded-lg border border-border bg-surface-2/60 p-4">
+      <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-ink"><Icon icon="ph:clock-counter-clockwise-bold" width={17} className="text-ink-muted" aria-hidden /> Cadastro aprovado</p>
+      <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">Registro para consulta. Falta só a empresa, conferida na aba Empresa.</p>
+      <dl className="mt-3 flex flex-col gap-1.5 text-[12.5px]">
+        {aprovCad && <div className="flex justify-between gap-2"><dt className="text-ink-secondary">Documentos aprovados</dt><dd className="text-ink">{fmtData(aprovCad.em)} · {aprovCad.por}</dd></div>}
+        {e.status === 'realizada' && <div className="flex justify-between gap-2"><dt className="text-ink-secondary">Entrevista</dt><dd className="text-ink">{fmtData(e.data)} · {e.recomendacao === 'favoravel' ? 'Favorável' : 'Desfavorável'}</dd></div>}
+        {aprov && <div className="flex justify-between gap-2"><dt className="text-ink-secondary">Profissional aprovado</dt><dd className="text-ink">{fmtData(aprov.em)} · {aprov.por}</dd></div>}
+      </dl>
+      {e.parecer && <p className="mt-2 border-t border-border pt-2 text-[12px] leading-snug text-ink-secondary">“{e.parecer}”</p>}
+    </section>
   )
 }

@@ -4,7 +4,7 @@ import type { MngCampoCadastro } from '../types'
 
 /* Renderiza os campos do cadastro definidos por um tipo de profissional
    (formulário flexível). Editor + visualização + validação, compartilhados
-   pelo cadastro do profissional, pela ativação e pela avaliação no Manager. */
+   pelo cadastro do profissional e pela avaliação no Manager. */
 
 const inputCls = 'w-full rounded border-[1.5px] border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary'
 const asArray = (v: string | string[] | undefined): string[] => (Array.isArray(v) ? v : v ? [v] : [])
