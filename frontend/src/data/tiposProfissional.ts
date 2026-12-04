@@ -76,7 +76,12 @@ export const camposConta = (tipo: TipoConselho): MngCampoCadastro[] => [
 export const camposIdentidade = camposConta
 
 export const TIPOS_DOCUMENTO = ['RG', 'CNH', 'CNH digital'] as const
-export const TIPOS_DIPLOMA = ['Impresso', 'Digital'] as const
+/** Impresso: frente e verso · Digital: PDF · Do exterior: diploma + comprovante
+   de revalidação no Brasil · Declaração: quem ainda não recebeu o diploma envia
+   a declaração (ou certificado) de conclusão; a YNA pode pedir o diploma depois. */
+export const TIPOS_DIPLOMA = ['Impresso', 'Digital', 'Do exterior, revalidado', 'Declaração de conclusão'] as const
+export const diplomaDoExterior = (tipoDip: unknown) => tipoDip === 'Do exterior, revalidado'
+export const rotuloDiploma = (tipoDip: unknown) => (tipoDip === 'Declaração de conclusão' ? 'Declaração de conclusão' : 'Diploma')
 /** Documento físico (RG/CNH) pede frente e verso; a CNH digital é um PDF só. */
 export const documentoTemVerso = (tipoDoc: unknown) => tipoDoc === 'RG' || tipoDoc === 'CNH'
 export const diplomaTemVerso = (tipoDip: unknown) => tipoDip === 'Impresso'
@@ -94,6 +99,7 @@ export const camposDocumentoIdentidade = (): MngCampoCadastro[] => [
 export const camposDiplomaExtra = (): MngCampoCadastro[] => [
   { id: 'grad-diploma-tipo', label: 'Formato do diploma', tipo: 'select', obrigatorio: true, visibilidade: 'interno', opcoes: [...TIPOS_DIPLOMA] },
   { id: 'grad-diploma-verso', label: 'Diploma · verso', tipo: 'file', obrigatorio: false, visibilidade: 'interno' },
+  { id: 'grad-revalidacao', label: 'Comprovante de revalidação', tipo: 'file', obrigatorio: false, visibilidade: 'interno', ajuda: 'Apostilamento ou certidão de revalidação do diploma por universidade brasileira.' },
 ]
 
 /** Registro no conselho + data de inscrição e certidão de regularidade. */

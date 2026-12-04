@@ -15,7 +15,7 @@ import { ETAPAS_CADASTRO } from './ProCad01Wizard'
 const tipo = tipoProfissionalAtivo
 const PRECISA = [
   { icon: 'ph:identification-card-bold', txt: 'Documento com foto (RG ou CNH)' },
-  { icon: 'ph:device-mobile-camera-bold', txt: 'Um celular com câmera, para a selfie e as fotos dos documentos' },
+  { icon: 'ph:camera-bold', txt: 'Um celular ou computador com câmera, para tirar a selfie e as fotos dos documentos' },
   ...(tipo.exigeConselho ? [{ icon: 'ph:seal-check-bold', txt: `Registro no ${tipo.conselho} e certidão de regularidade` }] : []),
   { icon: 'ph:graduation-cap-bold', txt: 'Diploma (impresso ou digital), currículo e certificados' },
   { icon: 'ph:video-camera-bold', txt: 'Um lugar silencioso e com boa luz, para gravar um vídeo de apresentação de 1 minuto' },

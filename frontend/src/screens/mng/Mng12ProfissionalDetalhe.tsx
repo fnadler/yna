@@ -16,12 +16,15 @@ import { useService } from '../../hooks/useService'
 import { comFase, empresaDepois, mngProfissionalService, VERIF_ITEM_LABEL } from '../../services/mng'
 import { PROF_STATUS_LABEL, PROF_STATUS_TONE, mngTiposProfissional } from '../../data/mngMock'
 import { CamposTipoView, CampoTipoValor } from '../../components/CamposTipo'
-import { camposApresentacao, camposAtuacao, camposDiplomaExtra, camposDocumentoIdentidade, camposExperiencia, camposGraduacao, camposHabilitacao, camposIdentidade, declaracoesCadastro, diplomaTemVerso, documentoTemVerso } from '../../data/tiposProfissional'
+import { camposApresentacao, camposAtuacao, camposDiplomaExtra, diplomaDoExterior, rotuloDiploma, camposDocumentoIdentidade, camposExperiencia, camposGraduacao, camposHabilitacao, camposIdentidade, declaracoesCadastro, diplomaTemVerso, documentoTemVerso } from '../../data/tiposProfissional'
 import { PRO_DIAS_SEMANA } from '../../data/proMock'
 import { totalSlots } from '../../components/GradeDisponibilidade'
 import type { GrupoVerif, MngCampoCadastro, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, PendenciaSecao, Professional } from '../../types'
 import { PendenciaCampo } from './PendenciasCadastro'
-import { PainelAnalise, VerificacaoSecao, ancoraItem, ancoraSecao, pendenciasDoGrupo } from './AnaliseCadastro'
+import { DECISAO_LABEL, PainelAnalise, VerificacaoSecao, ancoraItem, ancoraSecao, pendenciasDoGrupo } from './AnaliseCadastro'
+import { EmailPreview } from '../../components/EmailPreview'
+import { montarEmail } from '../../data/emailsProfissional'
+import { fmtData } from '../../data/ajustesCadastro'
 import { ConferenciaDocumentos } from './ConferenciaDocumentos'
 import { ABA_DO_STATUS } from './Mng12Profissionais'
 
@@ -81,6 +84,7 @@ export function Mng12ProfissionalDetalhe() {
 function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
   const [preview, setPreview] = useState(false)
   const [fotoAberta, setFotoAberta] = useState(false)
+  const [conta, setConta] = useState<'inativar' | 'reativar' | null>(null)
   // Habilitado: a atuação na plataforma é a aba padrão; o cadastro fica ao lado.
   const [abaAtivo, setAbaAtivo] = useState<'atuacao' | 'dados'>('atuacao')
   // Estado local + recarga silenciosa, para a análise não piscar a cada ação.
@@ -88,9 +92,9 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
   const recarregar = async () => { const n = await mngProfissionalService.get(p.id); if (n) setP(n) }
   // Fluxo de análise: mostra o cadastro (triagem) com o checklist de verificação,
   // em vez dos dados de operação.
-  const emAnalise = (['para-analise', 'em-analise', 'requer-ajuste', 'expirado', 'entrevista', 'aprovado', 'validacao', 'validacao-ajuste', 'reprovado'] as const).some((s) => s === p.status)
+  const emAnalise = (['para-analise', 'em-analise', 'requer-ajuste', 'expirado', 'entrevista', 'aprovado', 'empresa-expirada', 'validacao', 'validacao-ajuste', 'reprovado'] as const).some((s) => s === p.status)
   // Aprovado sem empresa: a conferência da empresa é a aba principal; o cadastro fica como histórico.
-  const faseEmpresa = (['aprovado', 'validacao', 'validacao-ajuste'] as const).some((s) => s === p.status)
+  const faseEmpresa = (['aprovado', 'empresa-expirada', 'validacao', 'validacao-ajuste'] as const).some((s) => s === p.status)
   const [aba, setAba] = useState<'empresa' | 'cadastro'>('empresa')
   const fase = faseEmpresa && aba === 'empresa' ? 'empresa' : 'habilitacao'
   const editavel = fase === 'empresa' ? p.status === 'validacao' : p.status === 'para-analise' || p.status === 'em-analise'
@@ -121,6 +125,8 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
         </div>
         <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
           {!emAnalise && <Button size="sm" variant="secondary" iconLeft="ph:eye-bold" onClick={() => setPreview(true)}>Ver perfil</Button>}
+          {p.status === 'ativo' && <Button size="sm" variant="ghost" iconLeft="ph:pause-circle-bold" onClick={() => setConta('inativar')}>Inativar</Button>}
+          {p.status === 'inativo' && <Button size="sm" variant="secondary" iconLeft="ph:play-circle-bold" onClick={() => setConta('reativar')}>Reativar</Button>}
           <Badge tone={STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge>
         </div>
       </div>
@@ -179,7 +185,9 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
                 </p>
               </div>
             </div>
-          ) : (
+          ) : null}
+          {abaAtivo === 'atuacao' && <div className="mt-4"><HistoricoConta d={p} /></div>}
+          {abaAtivo === 'dados' && (
             <Leitura.Provider value>
               <CadastroReview p={p} editavel={false} onVerificar={verificar} onMudou={recarregar} onAbrir={(secao, doc) => setConferir({ secao, doc })} />
             </Leitura.Provider>
@@ -188,6 +196,8 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
       )}
 
       {fase === 'habilitacao' && <ConferenciaDocumentos d={p} abrir={conferir} editavel={editavel && emAnalise} onFechar={() => setConferir(null)} onVerificar={verificar} onMudou={recarregar} />}
+
+      <ContaModal acao={conta} d={p} onClose={() => setConta(null)} onFeito={async () => { setConta(null); await recarregar() }} />
 
       {/* Foto de perfil ampliada */}
       <Modal open={fotoAberta} title={`Foto de perfil — ${p.nome}`} onClose={() => setFotoAberta(false)}>
@@ -240,7 +250,7 @@ const periodo = (ini: string, fim: string, andamento: boolean) => `${fmtMesAno(i
 /** Campo de arquivo → seção e documento no visualizador de conferência. */
 const DOC_DO_CAMPO: Record<string, [MngVerifItem, string]> = {
   'id-documento': ['identidade', 'doc-frente'], 'id-documento-verso': ['identidade', 'doc-verso'], 'id-selfie': ['identidade', 'selfie'], 'foto-perfil': ['identidade', 'foto-perfil'],
-  'conselho-certidao': ['habilitacao', 'certidao'], 'grad-diploma': ['habilitacao', 'diploma-frente'], 'grad-diploma-verso': ['habilitacao', 'diploma-verso'],
+  'conselho-certidao': ['habilitacao', 'certidao'], 'grad-diploma': ['habilitacao', 'diploma-frente'], 'grad-diploma-verso': ['habilitacao', 'diploma-verso'], 'grad-revalidacao': ['habilitacao', 'revalidacao'],
   'exp-curriculo': ['experiencia', 'curriculo'],
 }
 
@@ -314,14 +324,17 @@ function CadastroReview({ p, editavel, onVerificar, onMudou, onAbrir }: {
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           {graduacao.filter((x) => x.id !== 'grad-diploma').map((x) => campo('habilitacao', x))}
           {(() => {
-            const [formato, verso] = camposDiplomaExtra()
+            const [formato, verso, revalidacao] = camposDiplomaExtra()
             const frente = graduacao.find((x) => x.id === 'grad-diploma')
             const temVerso = diplomaTemVerso(c.perfil['grad-diploma-tipo'])
+            const exterior = diplomaDoExterior(c.perfil['grad-diploma-tipo'])
+            const rotulo = rotuloDiploma(c.perfil['grad-diploma-tipo'])
             return (
               <>
                 {campo('habilitacao', formato, { span: true })}
-                {frente && campo('habilitacao', { ...frente, label: temVerso ? 'Diploma · frente' : 'Diploma' }, { span: !temVerso, onAbrir: abrirCampo('grad-diploma') })}
+                {frente && campo('habilitacao', { ...frente, label: temVerso ? `${rotulo} · frente` : rotulo }, { span: !temVerso && !exterior, onAbrir: abrirCampo('grad-diploma') })}
                 {temVerso && campo('habilitacao', verso, { onAbrir: abrirCampo('grad-diploma-verso') })}
+                {exterior && campo('habilitacao', revalidacao, { onAbrir: abrirCampo('grad-revalidacao') })}
               </>
             )
           })()}
@@ -526,12 +539,14 @@ function SecaoEmpresa({ d, editavel, onVerificar, onMudou, onAbrirCartao }: {
 
 /* Conferência da empresa enviada depois da aprovação. */
 function EmpresaReview({ d, editavel, onVerificar, onMudou }: { d: MngProfissionalDetalhe; editavel: boolean; onVerificar: Verificar; onMudou: () => Promise<void> }) {
-  if (d.status === 'aprovado') {
+  if (d.status === 'aprovado' || d.status === 'empresa-expirada') {
     return (
       <Secao titulo="Empresa e dados bancários" icon="ph:buildings-bold">
         <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2/60 px-3.5 py-3 text-[13px] leading-snug text-ink-secondary">
           <Icon icon="ph:hourglass-medium-bold" width={16} className="mt-px shrink-0 text-ink-muted" aria-hidden />
-          O profissional ainda não enviou a empresa. Ele foi indicado ao parceiro contábil (Dr. Finanças) para abrir o CNPJ.
+          {d.status === 'empresa-expirada'
+            ? `O prazo para enviar a empresa terminou em ${fmtData(d.analise.prazoEmpresa)} sem o envio.`
+            : `O profissional ainda não enviou a empresa (prazo até ${fmtData(d.analise.prazoEmpresa)}). Ele foi indicado ao parceiro contábil (Dr. Finanças) para abrir o CNPJ.`}
         </p>
       </Secao>
     )
@@ -541,6 +556,75 @@ function EmpresaReview({ d, editavel, onVerificar, onMudou }: { d: MngProfission
 
 function Subtitulo({ children }: { children: React.ReactNode }) {
   return <p className="mb-2 text-[12px] font-semibold text-ink">{children}</p>
+}
+
+/* Inativar (motivo obrigatório, sai dos atendimentos) ou reativar, com prévia do e-mail. */
+function ContaModal({ acao, d, onClose, onFeito }: { acao: 'inativar' | 'reativar' | null; d: MngProfissionalDetalhe; onClose: () => void; onFeito: () => Promise<void> }) {
+  const [motivo, setMotivo] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const [previa, setPrevia] = useState(false)
+  if (!acao) return null
+  const inativar = acao === 'inativar'
+  const fechar = () => { setMotivo(''); setErro(null); setPrevia(false); onClose() }
+  const confirmar = async () => {
+    setSalvando(true)
+    const r = await mngProfissionalService.mudarConta(d.id, acao, motivo)
+    setSalvando(false)
+    if (!r.ok) { setErro(r.erro); return }
+    setMotivo(''); setPrevia(false)
+    await onFeito()
+  }
+  return (
+    <Modal open title={inativar ? `Inativar ${d.nome}` : `Reativar ${d.nome}`} onClose={fechar} size={previa ? 'lg' : 'default'}>
+      <div className="flex flex-col gap-4">
+        <p className="text-[13.5px] leading-relaxed text-ink-secondary">
+          {inativar
+            ? 'O profissional deixa de aparecer para os beneficiários e não recebe novos atendimentos. Ele recebe um e-mail avisando e continua conseguindo entrar na conta. Você pode reativá-lo depois.'
+            : 'O profissional volta a aparecer para os beneficiários e recebe um e-mail para conferir a agenda e o perfil antes de voltar a atender.'}
+        </p>
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">
+            {inativar ? <>Motivo <span className="font-normal text-ink-muted">(vai no e-mail como recado da equipe e fica no histórico)</span></> : <>Observação <span className="font-normal text-ink-muted">(opcional · fica no histórico)</span></>}
+          </span>
+          <textarea rows={2} value={motivo} onChange={(e) => { setMotivo(e.target.value); setErro(null) }} className="w-full rounded border-[1.5px] border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-primary"
+            placeholder={inativar ? 'Ex.: a pedido do profissional, por licença até março.' : undefined} />
+        </label>
+        <div>
+          <button type="button" onClick={() => setPrevia((v) => !v)} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300">
+            <Icon icon={previa ? 'ph:caret-up-bold' : 'ph:envelope-simple-bold'} width={14} aria-hidden /> {previa ? 'Ocultar prévia do e-mail' : 'Ver prévia do e-mail'}
+          </button>
+          {previa && <div className="mt-2"><EmailPreview email={montarEmail(inativar ? 'conta-inativada' : 'conta-reativada', { nome: d.nome, mensagem: motivo.trim() || undefined })} para={d.cadastro.email} /></div>}
+        </div>
+        {erro && <p role="alert" className="text-[12.5px] font-medium text-danger-ink">{erro}</p>}
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={fechar}>Cancelar</Button>
+          <Button fullWidth variant={inativar ? 'danger' : 'primary'} disabled={salvando || (inativar && !motivo.trim())} onClick={() => void confirmar()}>
+            {salvando ? 'Salvando…' : inativar ? 'Inativar profissional' : 'Reativar profissional'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/* Histórico da conta do habilitado: habilitação, inativações e reativações. */
+function HistoricoConta({ d }: { d: MngProfissionalDetalhe }) {
+  const eventos = d.analise.decisoes.filter((x) => x.tipo === 'inativar' || x.tipo === 'reativar')
+  return (
+    <section className="rounded-lg border border-border bg-surface p-4">
+      <h3 className="mb-2 font-heading text-[14px] font-semibold text-ink">Histórico da conta</h3>
+      <ol className="flex flex-col gap-2.5">
+        {[...eventos].reverse().map((x, i) => (
+          <li key={i} className="text-[12.5px] leading-snug">
+            <p className="font-medium text-ink">{DECISAO_LABEL[x.tipo]} <span className="font-normal text-ink-muted">· {fmtData(x.em)} · {x.por}</span></p>
+            {x.motivo && <p className="mt-0.5 text-ink-secondary">{x.motivo}</p>}
+          </li>
+        ))}
+        {d.habilitadoEm && <li className="text-[12.5px] font-medium text-ink">Habilitado <span className="font-normal text-ink-muted">· {fmtData(d.habilitadoEm)}</span></li>}
+      </ol>
+    </section>
+  )
 }
 
 /* Dados cadastrados de quem já está habilitado: só leitura, sem as

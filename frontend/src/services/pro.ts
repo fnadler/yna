@@ -7,6 +7,7 @@ import type {
   ProfileStrength,
 } from '../types'
 import { proProfile, proSessions, proProntuarios, proBeneficiarios } from '../data/proMock'
+import { mngConvitesProfissional, MNG_TODAY } from '../data/mngMock'
 
 /* Camada de serviços do Profissional — mockada, com latência simulada.
    Na fase 2: onboarding + área logada com Perfil, Agenda e Configurações.
@@ -32,12 +33,28 @@ export function computeProfileStrength(p: ProProfile): ProfileStrength {
   return { percent: Math.round((earned / total) * 100), items }
 }
 
+/** Convite de demonstração (qualquer token que não seja de um convite do Manager). */
+const CONVITE_DEMO = { nome: 'Mariana Lopes', email: 'mariana.lopes@exemplo.com' }
+
 export const proInviteService = {
-  validate: async (token: string): Promise<{ valid: boolean; expired?: boolean }> => {
+  /** O token é o id do convite no Manager (ex.: cv-4); outros tokens abrem o convite de demonstração.
+     usado: a conta já foi criada com este convite (vai para o login). */
+  validate: async (token: string): Promise<{ valid: boolean; expired?: boolean; usado?: boolean; convite?: { id?: string; nome: string; email: string } }> => {
     await delay(rand(300, 600))
     if (token === 'expired') return { valid: false, expired: true }
     if (token === 'invalid') return { valid: false }
-    return { valid: true }
+    const c = mngConvitesProfissional.find((x) => x.id === token)
+    if (!c) return { valid: true, convite: CONVITE_DEMO }
+    if (c.status === 'cancelado') return { valid: false }
+    if (c.status === 'pendente' && c.expiraEm < MNG_TODAY) return { valid: false, expired: true }
+    const convite = { id: c.id, nome: c.nome, email: c.email }
+    return c.status === 'pendente' ? { valid: true, convite } : { valid: true, usado: true, convite }
+  },
+  /** Conta criada pelo convite: o convite passa a "em cadastro", ligado ao e-mail da conta. */
+  marcarUsado: (id: string, email: string) => {
+    const c = mngConvitesProfissional.find((x) => x.id === id)
+    if (!c) return
+    Object.assign(c, { status: 'em-cadastro', email, contaCriadaEm: MNG_TODAY, etapaCadastro: 0, ultimoAcessoEm: MNG_TODAY })
   },
 }
 

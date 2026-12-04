@@ -1,6 +1,7 @@
 import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
 import { FlowCard } from '../../components/CardFlow'
+import { CONTATO_YNA } from '../../data/ajustesCadastro'
 
 export function Pro02LinkInvalido() {
   return (
@@ -25,7 +26,7 @@ export function Pro02LinkInvalido() {
             size="lg"
             fullWidth
             iconLeft="ph:envelope-simple-bold"
-            onClick={() => { window.location.href = 'mailto:profissionais@yna.com.br?subject=Reenvio de convite' }}
+            onClick={() => { window.location.href = `mailto:${CONTATO_YNA.email}?subject=Reenvio de convite` }}
           >
             Falar com a YNA
           </Button>

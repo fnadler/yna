@@ -23,6 +23,22 @@ import type { PendenciaCadastro } from '../types'
 
 export const MNG_TODAY = '2026-06-26'
 
+/** Configurações do cadastro do profissional, editáveis no Manager. */
+export const mngConfigCadastro = {
+  /** Dias, a partir da aprovação, para o aprovado sem empresa enviá-la. */
+  prazoEmpresaDias: 60,
+  /** A YNA já avisou os habilitados de que a plataforma abriu para os atendimentos. */
+  plataformaAberta: false as boolean,
+}
+/** Reprovado: dias para escolher se mantém os dados na base de talentos (sem escolha, são excluídos). */
+export const PRAZO_ESCOLHA_BASE_DIAS = 30
+/** Lembretes do envio da empresa: na metade do prazo e 7 dias antes do fim. */
+export const lembretesEmpresa = (aprovadoEm: string, prazo: string) => {
+  const metade = new Date((new Date(`${aprovadoEm}T12:00:00`).getTime() + new Date(`${prazo}T12:00:00`).getTime()) / 2).toISOString().slice(0, 10)
+  return [metade, somaDiasMock(prazo, -7)]
+}
+const somaDiasMock = (iso: string, dias: number) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10) }
+
 /* Gestor logado (Super-Admin). */
 export const mngGestorAtual: MngGestor = {
   id: 'g-1', nome: 'Adriana Küster', email: 'adriana@yna.com.br', perfil: 'super-admin',
@@ -245,7 +261,6 @@ export const mngCockpit: MngCockpit = {
 }
 
 export const mngNotificacoes: MngNotificacao[] = [
-  { id: 'mn-1', tipo: 'ticket', icon: 'ph:lifebuoy-bold', titulo: 'Novo ticket no suporte', descricao: 'Um novo chamado foi aberto na fila de suporte.', quando: 'há 1 dia', lida: true, to: '/mng/suporte?status=aberto' },
   { id: 'mn-2', tipo: 'nr1', icon: 'ph:shield-warning-bold', titulo: 'Empresa sem inventário gerado', descricao: 'A campanha da Atlas encerrou e o inventário para o PGR ainda não foi gerado.', quando: 'há 4 horas', lida: false, to: '/mng/empresas/e-3' },
   { id: 'mn-3', tipo: 'nr1', icon: 'ph:file-text-bold', titulo: 'Nova versão publicada', descricao: 'O Modelo YNA base ganhou uma nova versão publicada.', quando: 'há 6 horas', lida: false, to: '/mng/nr1/modelos' },
 ]
@@ -269,6 +284,7 @@ export const mngProfissionais: MngProfissional[] = [
   { id: 'p-14', nome: 'Larissa Campos', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 04/098871', uf: 'MG', email: 'larissa.campos@ex.com', status: 'aprovado', initials: 'LC', palette: 'yellow', linhasTeoricas: ['Psicanálise'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-15', nome: 'Paula Rezende', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/165402', uf: 'SP', email: 'paula.rezende@ex.com', status: 'reprovado', initials: 'PR', palette: 'pink', linhasTeoricas: ['Humanista'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-7', nome: 'Tiago Mota', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 04/061200', uf: 'MG', email: 'tiago@ex.com', status: 'reprovado', initials: 'TM', palette: 'yellow', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-16', nome: 'Otávio Ramos', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/158802', uf: 'SP', email: 'otavio.ramos@ex.com', status: 'aprovado', initials: 'OR', palette: 'lavender', fotoUrl: '', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-6', nome: 'Rafael Dias', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 09/051220', uf: 'PE', email: 'rafael@ex.com', status: 'inativo', initials: 'RD', palette: 'yellow', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 63, qualidadeGeral: 82, avaliacao: 4.5 },
 ]
 
@@ -310,7 +326,7 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
     'exp-curriculo': curriculo({ nome: p.nome, curso: grad.curso, instituicao: grad.instituicao }),
   })
   // Lucas e Larissa ainda não têm empresa: Lucas está em entrevista; Larissa foi aprovada e a YNA aguarda a empresa.
-  const semCnpj = p.id === 'p-8' || p.id === 'p-14'
+  const semCnpj = p.id === 'p-8' || p.id === 'p-14' || p.id === 'p-16'
   return {
     ...demo, nomeCompleto: p.nome, email: p.email, perfil,
     instagram: `@${p.nome.split(' ')[0].toLowerCase()}.psi`, pixChave: `financeiro@${p.initials.toLowerCase()}psicologia.com.br`,
@@ -326,6 +342,15 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
 // Foto de perfil enviada no cadastro — aparece na lista, no detalhe e na conferência.
 // Exemplos: retratos do Unsplash (licença livre), em public/images/profissionais.
 for (const p of mngProfissionais) p.fotoUrl ??= `/images/profissionais/${p.id}.jpg`
+
+// Desde quando cada um está na etapa atual (prazo de análise) e quando foi habilitado.
+const DATAS_ETAPA: Record<string, { desde?: string; habilitado?: string }> = {
+  'p-1': { habilitado: '2026-05-12' }, 'p-2': { habilitado: '2026-05-20' }, 'p-5': { habilitado: '2026-06-02' }, 'p-6': { habilitado: '2026-04-28' },
+  'p-3': { desde: '2026-06-19' }, 'p-4': { desde: '2026-06-24' }, 'p-10': { desde: '2026-06-25' }, 'p-9': { desde: '2026-06-18' },
+  'p-11': { desde: '2026-05-27' }, 'p-8': { desde: '2026-06-23' }, 'p-12': { desde: '2026-06-24' }, 'p-13': { desde: '2026-06-16' },
+  'p-14': { desde: '2026-06-22' }, 'p-16': { desde: '2026-04-14' }, 'p-15': { desde: '2026-06-20' }, 'p-7': { desde: '2026-06-18' },
+}
+for (const p of mngProfissionais) { p.etapaDesde ??= DATAS_ETAPA[p.id]?.desde; p.habilitadoEm ??= DATAS_ETAPA[p.id]?.habilitado }
 
 const detalheBase = (p: MngProfissional): MngProfissionalDetalhe => ({
   ...p, crpUf: p.uf, analise: analiseDe(p.id), analiseEmpresa: analiseEmpresaDe(p.id),
@@ -345,12 +370,12 @@ export const mngProfissionalDetalhe = (id: string): MngProfissionalDetalhe | und
 
 export const PROF_STATUS_LABEL: Record<MngProfissional['status'], string> = {
   ativo: 'Ativo', 'para-analise': 'Para análise', 'em-analise': 'Em análise', 'requer-ajuste': 'Aguardando ajuste', expirado: 'Ajuste expirado', entrevista: 'Em entrevista',
-  aprovado: 'Aguardando empresa', validacao: 'Empresa para conferir', 'validacao-ajuste': 'Ajuste na empresa', reprovado: 'Reprovado', inativo: 'Inativo',
+  aprovado: 'Aguardando empresa', 'empresa-expirada': 'Prazo da empresa vencido', validacao: 'Empresa para conferir', 'validacao-ajuste': 'Ajuste na empresa', reprovado: 'Reprovado', inativo: 'Inativo',
 }
 
 export const PROF_STATUS_TONE: Record<MngProfissional['status'], 'success' | 'primary' | 'warning' | 'danger' | 'neutral'> = {
   ativo: 'success', 'para-analise': 'primary', 'em-analise': 'warning', 'requer-ajuste': 'warning', expirado: 'neutral', entrevista: 'primary', validacao: 'primary', 'validacao-ajuste': 'warning',
-  aprovado: 'neutral', reprovado: 'danger', inativo: 'neutral',
+  aprovado: 'neutral', 'empresa-expirada': 'danger', reprovado: 'danger', inativo: 'neutral',
 }
 
 /** Análises dos cadastros (persistem entre leituras do detalhe no protótipo). */
@@ -390,7 +415,7 @@ export const mngAnalises: Record<string, MngAnaliseCadastro> = {
   // Lucas: cadastro aprovado (sem CNPJ ainda), entrevista agendada.
   'p-8': {
     itens: { ...itensCom('verificado', 'Fernanda Rocha', '2026-06-23'), empresa: { status: 'pendente' } },
-    entrevista: { status: 'agendada', data: '2026-06-29', hora: '14:00', por: 'Fernanda Rocha' },
+    entrevista: { status: 'agendada', data: '2026-06-29', hora: '14:00', link: 'https://meet.google.com/yna-lmor-829', por: 'Fernanda Rocha' },
     decisoes: [{ tipo: 'aprovar-cadastro', por: 'Fernanda Rocha', em: '2026-06-23' }],
     pendencias: [], rodadas: [], emails: [],
   },
@@ -505,6 +530,22 @@ export const analiseEmpresaDe = (id: string): MngAnaliseCadastro => (mngAnalises
   aprovado('p-14', '2026-06-22', 'Adriana Küster')
   aprovado('p-15', '2026-06-20', 'Adriana Küster', 'cadastro-reprovado',
     'Na entrevista, mostrou pouca experiência com atendimento online e não tem disponibilidade real nos horários informados.')
+  aprovado('p-16', '2026-04-14', 'Fernanda Rocha')
+  // Prazo para enviar a empresa (configurável): lembretes na metade do prazo e 7 dias antes.
+  for (const [id, em] of [['p-12', '2026-06-01'], ['p-13', '2026-06-08'], ['p-14', '2026-06-22'], ['p-16', '2026-04-14']] as const) {
+    const prazo = somaDiasMock(em, mngConfigCadastro.prazoEmpresaDias)
+    analiseEmpresaDe(id).prazoEmpresa = prazo
+    if (id === 'p-14' || id === 'p-16') {
+      const a = mngAnalises[id]
+      a.emails = [{ ...a.emails[0], prazo },
+        ...lembretesEmpresa(em, prazo).map((dia, i) => ({ id: `em-${id}-le${i}`, template: 'lembrete-empresa' as const, em: dia, prazo, agendado: dia > MNG_TODAY || undefined }))]
+      if (id === 'p-16') a.emails.push({ id: 'em-p-16-x', template: 'prazo-empresa-expirado', em: somaDiasMock(prazo, 1), prazo })
+    }
+  }
+  // Reprovados: o profissional escolhe se mantém os dados na base de talentos (30 dias para escolher).
+  mngAnalises['p-15'].baseTalentos = { prazoEscolha: somaDiasMock('2026-06-20', PRAZO_ESCOLHA_BASE_DIAS) }
+  mngAnalises['p-15'].emails = mngAnalises['p-15'].emails.map((e) => ({ ...e, prazo: somaDiasMock('2026-06-20', PRAZO_ESCOLHA_BASE_DIAS) }))
+  mngAnalises['p-7'].baseTalentos = { escolha: 'manter', em: '2026-06-19', prazoEscolha: somaDiasMock('2026-06-18', PRAZO_ESCOLHA_BASE_DIAS) }
   // Larissa só cadastrou a empresa ainda: nada a validar.
 
   mngAnalisesEmpresa['p-12'] = { ...analiseEmpresaDe('p-12'), enviadaEm: '2026-06-24' }

@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from '@iconify/react'
 
 export interface ModalProps {
@@ -24,7 +25,9 @@ export function Modal({ open, title, onClose, children, size = 'default' }: Moda
 
   if (!open) return null
 
-  return (
+  // Portal no body: um ancestral com transform/filter (ex.: animação do card)
+  // prenderia o `fixed` dentro dele em vez da janela.
+  return createPortal(
     <div
       className="fixed inset-0 z-[80] flex items-end bg-[rgba(31,27,45,0.5)] backdrop-blur-sm md:items-center md:justify-center"
       role="presentation"
@@ -54,6 +57,7 @@ export function Modal({ open, title, onClose, children, size = 'default' }: Moda
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

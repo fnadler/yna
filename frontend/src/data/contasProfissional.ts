@@ -1,5 +1,5 @@
-import { lerSessaoPro, type AjustePro } from '../contexts/ProContext'
-import { analiseDe, analiseEmpresaDe, mngConvitesProfissional, mngProfissionais, MNG_TODAY } from './mngMock'
+import { lerSessaoPro, type AjustePro, type EntrevistaPro } from '../contexts/ProContext'
+import { analiseDe, analiseEmpresaDe, mngConfigCadastro, mngConvitesProfissional, mngProfissionais, MNG_TODAY } from './mngMock'
 import { rodadaAtual, rodadaExpirada } from './ajustesCadastro'
 
 /* Contas de profissionais (protótipo). A conta existe para quem já criou o
@@ -16,9 +16,16 @@ export type SituacaoConta =
   | { tipo: 'empresa-validacao' }
   | { tipo: 'ajuste-empresa'; ajuste: AjustePro }
   | { tipo: 'habilitado' }
-  | { tipo: 'reprovado' }
+  | { tipo: 'inativo' }
+  | { tipo: 'reprovado'; escolha?: 'manter' | 'excluir'; prazoEscolha?: string }
 
-export interface ContaProfissional { nome: string; email: string; situacao: SituacaoConta }
+/** id: profissional no Manager · entrevista, enviadoEm e prazoEmpresa: o que o andamento mostra. */
+export interface ContaProfissional {
+  nome: string; email: string; situacao: SituacaoConta; id?: string
+  entrevista?: EntrevistaPro; enviadoEm?: string; prazoEmpresa?: string
+  /** A plataforma abriu e ele ainda não confirmou a agenda e o perfil. */
+  confirmarAgenda?: boolean
+}
 
 const norm = (e: string) => e.trim().toLowerCase()
 
@@ -36,7 +43,7 @@ export function contaPorEmail(email: string): ContaProfissional | undefined {
   // Conta criada no próprio protótipo (convite → criar conta), guardada no navegador.
   const sessao = lerSessaoPro()
   if (sessao?.conta && norm(sessao.conta.email) === e) {
-    const base = { nome: sessao.conta.nome, email: sessao.conta.email }
+    const base = { nome: sessao.conta.nome, email: sessao.conta.email, confirmarAgenda: sessao.abertura === 'confirmar', entrevista: sessao.entrevista ?? undefined, enviadoEm: sessao.enviadoEm ?? undefined, prazoEmpresa: sessao.prazoEmpresa ?? undefined }
     const a = sessao.ajuste
     if (a?.situacao === 'aguardando') return { ...base, situacao: { tipo: 'ajuste', ajuste: a } }
     if (a?.situacao === 'expirado') return { ...base, situacao: { tipo: 'expirado', ajuste: a } }
@@ -48,7 +55,10 @@ export function contaPorEmail(email: string): ContaProfissional | undefined {
   }
   const p = mngProfissionais.find((x) => norm(x.email) === e)
   if (p) {
-    const base = { nome: p.nome, email: p.email }
+    const ent = analiseDe(p.id).entrevista
+    const entrevista = (ent.status === 'agendada' || ent.status === 'nao-compareceu') && ent.data && ent.hora && ent.link
+      ? { data: ent.data, hora: ent.hora, link: ent.link, faltou: ent.status === 'nao-compareceu' || undefined } : undefined
+    const base = { nome: p.nome, email: p.email, id: p.id, confirmarAgenda: mngConfigCadastro.plataformaAberta && p.status === 'ativo' && !p.agendaConfirmadaEm, entrevista, enviadoEm: p.etapaDesde, prazoEmpresa: analiseEmpresaDe(p.id).prazoEmpresa }
     if (p.status === 'requer-ajuste' || p.status === 'expirado') {
       const ajuste = ajusteDoProfissional(p.id)
       if (ajuste) return { ...base, situacao: ajuste.situacao === 'expirado' ? { tipo: 'expirado', ajuste } : { tipo: 'ajuste', ajuste } }
@@ -60,8 +70,14 @@ export function contaPorEmail(email: string): ContaProfissional | undefined {
       if (ajuste) return { ...base, situacao: { tipo: 'ajuste-empresa', ajuste } }
       return { ...base, situacao: { tipo: 'empresa-validacao' } }
     }
-    if (p.status === 'ativo' || p.status === 'inativo') return { ...base, situacao: { tipo: 'habilitado' } }
-    if (p.status === 'reprovado') return { ...base, situacao: { tipo: 'reprovado' } }
+    if (p.status === 'ativo') return { ...base, situacao: { tipo: 'habilitado' } }
+    if (p.status === 'inativo') return { ...base, situacao: { tipo: 'inativo' } }
+    if (p.status === 'reprovado') {
+      // Dados excluídos (a pedido ou sem escolha no prazo): a conta deixa de existir.
+      const b = analiseDe(p.id).baseTalentos
+      if (b?.escolha === 'excluir' || (b && !b.escolha && MNG_TODAY > b.prazoEscolha)) return undefined
+      return { ...base, situacao: { tipo: 'reprovado', escolha: b?.escolha, prazoEscolha: b?.prazoEscolha } }
+    }
     return { ...base, situacao: { tipo: 'analise' } }
   }
   const c = mngConvitesProfissional.find((x) => norm(x.email) === e && x.status === 'em-cadastro')
@@ -69,9 +85,33 @@ export function contaPorEmail(email: string): ContaProfissional | undefined {
   return undefined
 }
 
+/** Conta que já usa este CPF (o mesmo profissional não pode ter duas contas). */
+export function contaPorCpf(cpf: string): { email: string } | undefined {
+  const d = cpf.replace(/\D/g, '')
+  if (d.length !== 11) return undefined
+  const sessao = lerSessaoPro()
+  if (sessao?.conta && sessao.cadastro?.cpf.replace(/\D/g, '') === d) return { email: sessao.conta.email }
+  // Contas de exemplo: o CPF do cadastro de demonstração é o da Mariana (profissional ativa).
+  if (d === '12345678909') return { email: 'mariana@ex.com' }
+  return undefined
+}
+
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export const proContaService = {
+  /** Abertura da plataforma: agenda e perfil confirmados (o Manager passa a mostrar a data). */
+  confirmarAgenda: async (email: string): Promise<{ ok: true }> => {
+    await delay(500)
+    const p = mngProfissionais.find((x) => norm(x.email) === norm(email))
+    if (p) p.agendaConfirmadaEm = MNG_TODAY
+    return { ok: true }
+  },
+  /** Reprovado: manter os dados na base de talentos ou excluí-los (LGPD). */
+  escolherBaseTalentos: async (id: string | undefined, escolha: 'manter' | 'excluir'): Promise<{ ok: true }> => {
+    await delay(500)
+    if (id) { const a = analiseDe(id); a.baseTalentos = { ...(a.baseTalentos ?? { prazoEscolha: MNG_TODAY }), escolha, em: MNG_TODAY } }
+    return { ok: true }
+  },
   /** Primeiro passo do login: o e-mail tem conta? Devolve só o primeiro nome. */
   identificar: async (email: string): Promise<{ existe: boolean; nome?: string }> => {
     await delay(500)

@@ -17,6 +17,13 @@ export const EMAIL_TEMPLATE_LABEL: Record<EmailProTemplate, string> = {
   'aguardando-empresa': 'Aprovado · falta a empresa',
   'empresa-validada': 'Empresa conferida',
   'cadastro-reprovado': 'Encerramento (base de talentos)',
+  'entrevista-agendada': 'Entrevista agendada',
+  'entrevista-falta': 'Falta na entrevista',
+  'lembrete-empresa': 'Lembrete: enviar a empresa',
+  'prazo-empresa-expirado': 'Prazo da empresa vencido',
+  'conta-inativada': 'Conta inativada',
+  'conta-reativada': 'Conta reativada',
+  'plataforma-aberta': 'Abertura da plataforma',
 }
 
 export type EmailBloco =
@@ -38,12 +45,13 @@ export interface EmailContexto {
   enviadoEm?: string
   mensagem?: string
   motivo?: string
+  entrevista?: { data: string; hora: string; link: string; remarcada?: boolean }
 }
 
 const primeiroNome = (n: string) => n.trim().split(/\s+/)[0] || n
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 const NOTA_PRIVACIDADE = 'Por segurança, este e-mail não traz os dados do seu cadastro. Para ver o que você informou, entre na plataforma pelo botão acima.'
-const AJUDA = 'Ficou com dúvida? É só responder este e-mail.'
+const AJUDA = 'Ficou com dúvida? É só responder este e-mail ou falar com a equipe pelo WhatsApp (11) 4000-2026.'
 
 /** Todo e-mail fecha com a assinatura da equipe, antes da nota de rodapé. */
 export function montarEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
@@ -155,15 +163,111 @@ function corpoEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
     case 'cadastro-reprovado':
       return {
         // Mensagem neutra: não fala em reprovação nem traz o motivo, que é só
-        // um registro interno da YNA.
+        // um registro interno da YNA. O profissional escolhe o destino dos dados.
         assunto: 'Sobre a sua candidatura na YNA',
-        preheader: 'Seus dados ficam na nossa base de talentos.',
+        preheader: 'Escolha se quer manter os seus dados na nossa base de talentos.',
         blocos: [
           { tipo: 'p', texto: `Olá, ${nome}.` },
           { tipo: 'p', texto: 'Agradecemos o seu interesse em fazer parte da YNA e o tempo que você dedicou ao cadastro.' },
           { tipo: 'p', texto: 'Neste momento, não será possível incluir você no quadro de profissionais da plataforma.' },
-          { tipo: 'p', texto: 'Seus dados ficam guardados na nossa base de talentos. Se surgir uma nova oportunidade, entraremos em contato com você.' },
+          { tipo: 'p', texto: 'Se quiser, mantemos os seus dados na nossa base de talentos e entramos em contato se surgir uma nova oportunidade. Se preferir, excluímos os seus dados. A escolha é sua.' },
+          { tipo: 'botao', texto: 'Escolher o que fazer com meus dados' },
+          { tipo: 'p', texto: `Se você não escolher até ${prazo}, os seus dados serão excluídos.` },
           { tipo: 'p', texto: 'Desejamos sucesso na sua jornada.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'entrevista-agendada': {
+      const e = ctx.entrevista
+      return {
+        assunto: e?.remarcada ? 'Sua entrevista na YNA foi remarcada' : 'Sua entrevista na YNA está agendada',
+        preheader: e ? `${fmtData(e.data)} às ${e.hora}, por vídeo.` : 'Confira a data e o link da chamada.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: e?.remarcada
+            ? 'Remarcamos a sua entrevista com a equipe da YNA. Confira a nova data:'
+            : 'A equipe da YNA concluiu a análise do seu cadastro e a próxima etapa é uma conversa com você, por vídeo.' },
+          { tipo: 'lista', itens: e ? [
+            { titulo: 'Data', texto: `${fmtData(e.data)}, às ${e.hora}` },
+            { titulo: 'Duração', texto: 'Cerca de 30 minutos' },
+            { titulo: 'Link da chamada', texto: e.link },
+          ] : [] },
+          { tipo: 'botao', texto: 'Entrar na chamada' },
+          { tipo: 'p', texto: 'Use um lugar reservado e silencioso, com câmera e microfone. É o mesmo ambiente em que você vai atender.' },
+          { tipo: 'p', texto: 'Precisa remarcar? Responda este e-mail ou fale com a equipe pelo WhatsApp, com antecedência.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    }
+    case 'entrevista-falta':
+      return {
+        assunto: 'Sentimos a sua falta na entrevista',
+        preheader: 'Vamos combinar uma nova data?',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'Você não entrou na chamada da entrevista com a equipe da YNA. Imprevistos acontecem.' },
+          { tipo: 'p', texto: 'Responda este e-mail ou fale com a equipe pelo WhatsApp para combinar uma nova data. Se faltar de novo, não conseguiremos seguir com o seu cadastro.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'lembrete-empresa':
+      return {
+        assunto: 'Lembrete: falta só a empresa para você atender na YNA',
+        preheader: `Envie a empresa até ${prazo}.`,
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: `O seu cadastro na YNA já foi aprovado. Para começar a atender, falta enviar a empresa e a conta no nome dela, até ${prazo}.` },
+          { tipo: 'botao', texto: 'Informar a minha empresa' },
+          { tipo: 'recado', titulo: 'Ainda não tem empresa?', texto: 'O Dr. Finanças, parceiro da YNA, faz um diagnóstico tributário gratuito e ajuda a abrir a empresa. O link está na plataforma.' },
+          { tipo: 'p', texto: 'Se o prazo terminar sem a empresa, o seu cadastro fica parado. Para retomá-lo, você vai precisar falar com a equipe.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'prazo-empresa-expirado':
+      return {
+        assunto: 'O prazo para enviar a sua empresa terminou',
+        preheader: 'Fale com a equipe da YNA para retomar.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: `O prazo para enviar a empresa terminou em ${prazo}, e o seu cadastro ficou parado.` },
+          { tipo: 'p', texto: 'Se ainda quiser atender na YNA, fale com a equipe: podemos combinar um novo prazo.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'conta-inativada':
+      return {
+        assunto: 'Sua conta na YNA foi inativada',
+        preheader: 'Você não aparece mais para novos atendimentos.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'A sua conta de profissional na YNA foi inativada. Você deixa de aparecer para os beneficiários e não recebe novos atendimentos.' },
+          ...(ctx.mensagem ? [{ tipo: 'recado' as const, titulo: 'Recado da equipe', texto: ctx.mensagem }] : []),
+          { tipo: 'p', texto: 'Se tiver dúvidas ou quiser voltar a atender, fale com a equipe.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'conta-reativada':
+      return {
+        assunto: 'Sua conta na YNA foi reativada',
+        preheader: 'Você volta a aparecer para os beneficiários.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'A sua conta de profissional na YNA está ativa de novo. Confira a sua agenda e o seu perfil antes de voltar a atender.' },
+          { tipo: 'botao', texto: 'Acessar minha conta' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'plataforma-aberta':
+      return {
+        assunto: 'A YNA abriu para os atendimentos',
+        preheader: 'Confirme a sua agenda e o seu perfil para aparecer para os beneficiários.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'Chegou a hora: a plataforma da YNA está aberta para os atendimentos.' },
+          { tipo: 'p', texto: 'Desde o seu cadastro, a sua rotina pode ter mudado. Antes de aparecer para os beneficiários, confirme os horários em que pode atender e revise o seu perfil. Leva poucos minutos.' },
+          { tipo: 'botao', texto: 'Confirmar minha agenda' },
+          { tipo: 'p', texto: 'Enquanto você não confirmar, o seu perfil não aparece para os beneficiários.' },
+          { tipo: 'nota', texto: AJUDA },
         ],
       }
   }

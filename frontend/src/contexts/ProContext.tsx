@@ -40,7 +40,26 @@ interface ProContextValue {
   /** Foi aprovado sem empresa (a empresa veio depois): mostra a etapa "Empresa" no andamento. */
   empresaDepois: boolean
   setEmpresaDepois: (v: boolean) => void
+  /** Convite aberto nesta sessão: nome e e-mail vêm dele para a criação da conta. */
+  convite: ConvitePro | null
+  setConvite: (c: ConvitePro | null) => void
+  /** Entrevista agendada pela YNA (data, hora e link), mostrada no andamento. */
+  entrevista: EntrevistaPro | null
+  setEntrevista: (e: EntrevistaPro | null) => void
+  /** Quando o cadastro foi enviado (prazo de análise de 3 dias úteis). */
+  enviadoEm: string | null
+  setEnviadoEm: (d: string | null) => void
+  /** Aprovado sem empresa: até quando pode enviá-la. */
+  prazoEmpresa: string | null
+  setPrazoEmpresa: (d: string | null) => void
+  /** Habilitado: a plataforma abriu e ele ainda precisa confirmar a agenda e o perfil. */
+  abertura: 'fechada' | 'confirmar' | 'confirmada'
+  setAbertura: (a: 'fechada' | 'confirmar' | 'confirmada') => void
 }
+
+/** id: convite do Manager (para marcá-lo como usado); sem id, convite de demonstração. */
+export interface ConvitePro { id?: string; nome: string; email: string }
+export interface EntrevistaPro { data: string; hora: string; link: string; faltou?: boolean }
 
 export interface ContaCriada { nome: string; email: string }
 
@@ -48,7 +67,8 @@ export interface ContaCriada { nome: string; email: string }
    cadastro, etapa em que parou e pedido de ajuste. Assim dá para fechar a
    aba, voltar pelo convite ou pelo login e continuar de onde parou. */
 const CHAVE_SESSAO = 'yna-pro-sessao'
-interface SessaoPro { conta: ContaCriada | null; cadastro?: ProCadastro; rascunho: RascunhoCadastro | null; ajuste: AjustePro | null; enviado: boolean; etapa?: EtapaPro; empresaDepois?: boolean }
+interface SessaoPro { conta: ContaCriada | null; cadastro?: ProCadastro; rascunho: RascunhoCadastro | null; ajuste: AjustePro | null; enviado: boolean; etapa?: EtapaPro; empresaDepois?: boolean; entrevista?: EntrevistaPro | null; enviadoEm?: string | null; prazoEmpresa?: string | null; abertura?: 'fechada' | 'confirmar' | 'confirmada' }
+const CHAVE_CONVITE = 'yna-pro-convite'
 export function lerSessaoPro(): SessaoPro | null {
   try { const t = localStorage.getItem(CHAVE_SESSAO); return t ? JSON.parse(t) as SessaoPro : null } catch { return null }
 }
@@ -65,6 +85,32 @@ export interface AjustePro {
    enviar a empresa · empresa-validacao: empresa enviada, a YNA confere ·
    habilitado: pode atender (quando a plataforma abrir). */
 export type EtapaPro = 'analise' | 'empresa-pendente' | 'empresa-validacao' | 'habilitado'
+
+/** Cadastro em branco; só os dados da conta são mantidos. */
+const cadastroVazio = (conta: Pick<ProCadastro, 'nomeCompleto' | 'cpf' | 'email' | 'telefone'>): ProCadastro => ({
+  nomeCompleto: conta.nomeCompleto, cpf: conta.cpf, email: conta.email, telefone: conta.telefone,
+  declaracoes: [], perfil: {}, formacoes: [], temCnpj: null, cnpj: '', razaoSocial: '', cartaoCnpj: undefined,
+  disponibilidade: { atendimento: gradeVazia(), plantao: false },
+  contratoSocial: undefined, banco: '', agencia: '', conta: '', pixChave: '', instagram: '', cursos: [], idiomas: [],
+  videoApresentacao: undefined,
+})
+
+/* Protótipo: abrir qualquer link /pro com ?zerar=1 apaga a sessão guardada no
+   navegador e começa com o cadastro em branco. Roda antes da primeira
+   renderização e tira o parâmetro do endereço, para recarregar a página não
+   apagar o que for preenchido depois. */
+function zerarPeloLink() {
+  const url = new URL(window.location.href)
+  if (!url.pathname.startsWith('/pro/') || url.searchParams.get('zerar') !== '1') return
+  try {
+    localStorage.removeItem(CHAVE_CONVITE)
+    const vazia: SessaoPro = { conta: null, cadastro: cadastroVazio({ nomeCompleto: '', cpf: '', email: '', telefone: '' }), rascunho: null, ajuste: null, enviado: false }
+    localStorage.setItem(CHAVE_SESSAO, JSON.stringify(vazia))
+  } catch { /* sem armazenamento */ }
+  url.searchParams.delete('zerar')
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+}
+zerarPeloLink()
 
 const ProContext = createContext<ProContextValue | null>(null)
 
@@ -90,29 +136,34 @@ export function ProProvider({ children }: { children: ReactNode }) {
   const [cadastroEnviado, setCadastroEnviado] = useState(salva?.enviado ?? false)
   const [etapa, setEtapa] = useState<EtapaPro>(salva?.etapa ?? 'analise')
   const [empresaDepois, setEmpresaDepois] = useState(salva?.empresaDepois ?? false)
+  const [convite, setConviteState] = useState<ConvitePro | null>(() => { try { const t = localStorage.getItem(CHAVE_CONVITE); return t ? JSON.parse(t) as ConvitePro : null } catch { return null } })
+  const setConvite = (c: ConvitePro | null) => { setConviteState(c); try { if (c) localStorage.setItem(CHAVE_CONVITE, JSON.stringify(c)); else localStorage.removeItem(CHAVE_CONVITE) } catch { /* sem armazenamento */ } }
+  const [entrevista, setEntrevista] = useState<EntrevistaPro | null>(salva?.entrevista ?? null)
+  const [enviadoEm, setEnviadoEm] = useState<string | null>(salva?.enviadoEm ?? null)
+  const [prazoEmpresa, setPrazoEmpresa] = useState<string | null>(salva?.prazoEmpresa ?? null)
+  const [abertura, setAbertura] = useState<'fechada' | 'confirmar' | 'confirmada'>(salva?.abertura ?? 'fechada')
   useEffect(() => {
     // Só guarda quando há uma conta criada no protótipo (os demais fluxos são demonstração).
     if (!contaCriada) return
-    const sessao: SessaoPro = { conta: contaCriada, cadastro, rascunho, ajuste, enviado: cadastroEnviado, etapa, empresaDepois }
+    const sessao: SessaoPro = { conta: contaCriada, cadastro, rascunho, ajuste, enviado: cadastroEnviado, etapa, empresaDepois, entrevista, enviadoEm, prazoEmpresa, abertura }
     try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao)) }
     catch { try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ ...sessao, cadastro: undefined })) } catch { /* sem armazenamento */ } }
-  }, [contaCriada, cadastro, rascunho, ajuste, cadastroEnviado, etapa, empresaDepois])
+  }, [contaCriada, cadastro, rascunho, ajuste, cadastroEnviado, etapa, empresaDepois, entrevista, enviadoEm, prazoEmpresa, abertura])
   const reiniciarCadastro = () => {
-    setCadastro((prev) => ({
-      nomeCompleto: prev.nomeCompleto, cpf: prev.cpf, email: prev.email, telefone: prev.telefone,
-      declaracoes: [], perfil: {}, formacoes: [], temCnpj: null, cnpj: '', razaoSocial: '', cartaoCnpj: undefined,
-      disponibilidade: { atendimento: gradeVazia(), plantao: false },
-      contratoSocial: undefined, banco: '', agencia: '', conta: '', pixChave: '', instagram: '', cursos: [], idiomas: [],
-    }))
+    setCadastro(cadastroVazio)
     setRascunho(null)
     setAjuste(null)
     setCadastroEnviado(false)
     setEtapa('analise')
     setEmpresaDepois(false)
+    setEntrevista(null)
+    setEnviadoEm(null)
+    setPrazoEmpresa(null)
+    setAbertura('fechada')
   }
 
   return (
-    <ProContext.Provider value={{ profile, setProfile, updateProfile, strength, disponibilidade, setDisponibilidade, cadastro, updateCadastro, setCadastro, rascunho, setRascunho, ajuste, setAjuste, reiniciarCadastro, contaCriada, setContaCriada, cadastroEnviado, setCadastroEnviado, etapa, setEtapa, empresaDepois, setEmpresaDepois }}>
+    <ProContext.Provider value={{ profile, setProfile, updateProfile, strength, disponibilidade, setDisponibilidade, cadastro, updateCadastro, setCadastro, rascunho, setRascunho, ajuste, setAjuste, reiniciarCadastro, contaCriada, setContaCriada, cadastroEnviado, setCadastroEnviado, etapa, setEtapa, empresaDepois, setEmpresaDepois , convite, setConvite, entrevista, setEntrevista, enviadoEm, setEnviadoEm, prazoEmpresa, setPrazoEmpresa, abertura, setAbertura }}>
       {children}
     </ProContext.Provider>
   )

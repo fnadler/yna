@@ -974,7 +974,8 @@ export interface MngTipoProfissional {
    (cadastro aprovado) → ativo. Quem foi aprovado sem empresa fica em
    'aprovado' (aguardando a empresa) → validacao (a YNA confere a empresa e
    os dados bancários; pode voltar em validacao-ajuste) → ativo. */
-export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'expirado' | 'entrevista' | 'aprovado' | 'validacao' | 'validacao-ajuste' | 'reprovado' | 'inativo'
+/** 'expirado' e 'empresa-expirada' são derivados (prazo vencido), não gravados. */
+export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'expirado' | 'entrevista' | 'aprovado' | 'empresa-expirada' | 'validacao' | 'validacao-ajuste' | 'reprovado' | 'inativo'
 export interface MngProfissional {
   id: string
   nome: string
@@ -992,6 +993,14 @@ export interface MngProfissional {
   sessoesRealizadas: number
   qualidadeGeral: number   // índice geral 0–100
   avaliacao: number        // 0–5
+  /** Desde quando está na etapa atual (para o prazo de análise de 3 dias úteis). */
+  etapaDesde?: string
+  /** Quando ficou habilitado (conta ativa). */
+  habilitadoEm?: string
+  /** Na abertura da plataforma: quando confirmou a agenda e o perfil. */
+  agendaConfirmadaEm?: string
+  /** Aprovado sem empresa: até quando pode enviá-la (derivado da análise da empresa, na listagem). */
+  prazoEmpresa?: string
 }
 
 /** Convite enviado pelo Manager para o profissional criar o cadastro.
@@ -1034,17 +1043,21 @@ export type MngVerifStatus = 'pendente' | 'verificado' | 'divergente'
 export interface MngVerificacao { status: MngVerifStatus; obs?: string; por?: string; em?: string }
 /** Entrevista obrigatória — agendada fora da plataforma no MVP; aqui só o registro. */
 export interface MngEntrevista {
-  status: 'a-agendar' | 'agendada' | 'realizada'
+  status: 'a-agendar' | 'agendada' | 'realizada' | 'nao-compareceu'
   data?: string
   /** Horário combinado (HH:MM). */
   hora?: string
+  /** Link da chamada de vídeo, enviado ao profissional por e-mail. */
+  link?: string
+  /** Quantas vezes o profissional faltou (limite: ENTREVISTA_MAX_FALTAS). */
+  faltas?: number
   recomendacao?: 'favoravel' | 'desfavoravel'
   parecer?: string
   por?: string
 }
 /** aprovar-cadastro: fim da análise do cadastro, segue para a entrevista ·
    aprovar: depois da entrevista, habilita (ou aguarda a empresa). */
-export interface MngDecisaoCadastro { tipo: 'aprovar-cadastro' | 'aprovar' | 'ajuste' | 'reprovar' | 'reabrir'; motivo?: string; por: string; em: string }
+export interface MngDecisaoCadastro { tipo: 'aprovar-cadastro' | 'aprovar' | 'ajuste' | 'reprovar' | 'reabrir' | 'prorrogar-empresa' | 'inativar' | 'reativar'; motivo?: string; por: string; em: string }
 export interface MngAnaliseCadastro {
   /** Verificação por grupo (os grupos dependem da fase). */
   itens: Record<string, MngVerificacao>
@@ -1058,6 +1071,11 @@ export interface MngAnaliseCadastro {
   rodadas: RodadaAjuste[]
   /** E-mails enviados (e lembretes agendados) ao profissional. */
   emails: EmailEnviado[]
+  /** Fase da empresa: até quando o aprovado sem empresa pode enviá-la. */
+  prazoEmpresa?: string
+  /** Reprovado: o que o profissional escolheu fazer com os dados (LGPD).
+     Sem escolha até `prazoEscolha`, os dados são excluídos. */
+  baseTalentos?: { escolha?: 'manter' | 'excluir'; em?: string; prazoEscolha: string }
 }
 
 /* ── Idas e vindas do cadastro ──
@@ -1101,6 +1119,7 @@ export interface RodadaAjuste {
   comentario?: string
 }
 export type EmailProTemplate = 'ajuste-solicitado' | 'lembrete-ajuste' | 'ajustes-recebidos' | 'prazo-expirado' | 'cadastro-aprovado' | 'aguardando-empresa' | 'empresa-validada' | 'cadastro-reprovado'
+  | 'entrevista-agendada' | 'entrevista-falta' | 'lembrete-empresa' | 'prazo-empresa-expirado' | 'conta-inativada' | 'conta-reativada' | 'plataforma-aberta'
 export interface EmailEnviado {
   id: string
   template: EmailProTemplate
@@ -1112,6 +1131,10 @@ export interface EmailEnviado {
   cancelado?: boolean
   /** Motivo (reprovação) — o resto do conteúdo vem da análise. */
   motivo?: string
+  /** Entrevista agendada (data, hora e link) — a remarcação gera outro e-mail. */
+  entrevista?: { data: string; hora: string; link: string; remarcada?: boolean }
+  /** Prazo citado no e-mail (envio da empresa, escolha da base de talentos). */
+  prazo?: string
 }
 
 export interface MngProfissionalDetalhe extends MngProfissional {

@@ -12,9 +12,13 @@ import { Skeleton } from '../../components/Skeleton'
 import { ErrorState } from '../../components/ErrorState'
 import { PAGE_MAX_W } from '../../lib/layout'
 import { useService } from '../../hooks/useService'
-import { mngConviteProfissionalService, mngProfissionalService } from '../../services/mng'
-import { PROF_STATUS_LABEL, PROF_STATUS_TONE } from '../../data/mngMock'
-import type { MngProfStatus } from '../../types'
+import { mngConviteProfissionalService, mngProfissionalService, slaAnalise } from '../../services/mng'
+import { MNG_TODAY, PROF_STATUS_LABEL, PROF_STATUS_TONE } from '../../data/mngMock'
+import { SLA_ANALISE_DIAS_UTEIS, diasEntre, fmtData } from '../../data/ajustesCadastro'
+import { montarEmail } from '../../data/emailsProfissional'
+import { Modal } from '../../components/Modal'
+import { EmailPreview } from '../../components/EmailPreview'
+import type { MngProfissional, MngProfStatus } from '../../types'
 import { ConvidarProfissionalModal } from './ConvidarProfissionalModal'
 import { ConvitesProfissionais, conviteAberto } from './ConvitesProfissionais'
 import { CardsStatus, type CardStatusDef } from './CardsStatus'
@@ -35,7 +39,7 @@ const ABAS: { valor: Aba; label: string; icon: string }[] = [
 export const ABA_DO_STATUS: Record<MngProfStatus, Exclude<Aba, 'convidados'>> = {
   ativo: 'habilitados', inativo: 'habilitados',
   'para-analise': 'habilitacao', 'em-analise': 'habilitacao', 'requer-ajuste': 'habilitacao', expirado: 'habilitacao', entrevista: 'habilitacao', reprovado: 'habilitacao',
-  aprovado: 'empresa', validacao: 'empresa', 'validacao-ajuste': 'empresa',
+  aprovado: 'empresa', 'empresa-expirada': 'empresa', validacao: 'empresa', 'validacao-ajuste': 'empresa',
 }
 /** Chave de filtro do status (o prazo expirado conta como "Em ajuste"). */
 const chaveStatus = (s: MngProfStatus): MngProfStatus => (s === 'expirado' ? 'requer-ajuste' : s)
@@ -56,6 +60,7 @@ const CARDS: Record<Exclude<Aba, 'convidados'>, CardStatusDef<MngProfStatus>[]> 
     { valor: 'aprovado', label: 'Sem empresa', titulo: 'Aprovados que ainda não enviaram a empresa', icon: 'ph:hourglass-medium-bold', tom: 'neutral' },
     { valor: 'validacao', label: 'Para conferir', titulo: 'Empresa enviada, aguardando a conferência da YNA', icon: 'ph:buildings-bold', tom: 'primary' },
     { valor: 'validacao-ajuste', label: 'Em ajuste', titulo: 'A YNA pediu ajustes na empresa', icon: 'ph:arrow-u-up-left-bold', tom: 'warning' },
+    { valor: 'empresa-expirada', label: 'Prazo vencido', titulo: 'O prazo para enviar a empresa terminou', icon: 'ph:timer-bold', tom: 'danger' },
   ],
 }
 
@@ -65,6 +70,9 @@ export function Mng12Profissionais() {
   const tipos = useService(() => mngProfissionalService.tipos(), [])
   const profs = useService(() => mngProfissionalService.list(), [])
   const convites = useService(() => mngConviteProfissionalService.list(), [])
+  const config = useService(() => mngProfissionalService.config(), [])
+  const [editarPrazo, setEditarPrazo] = useState(false)
+  const [abertura, setAbertura] = useState(false)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const aba: Aba = ABAS.some((a) => a.valor === params.get('aba')) ? (params.get('aba') as Aba) : 'habilitados'
@@ -98,7 +106,10 @@ export function Mng12Profissionais() {
     (uf === 'todos' || p.uf === uf) &&
     (!comLinha || linha === 'todos' || p.linhasTeoricas.includes(linha)) &&
     (nome === '' || p.nome.toLowerCase().includes(nome.toLowerCase()) || p.conselho.toLowerCase().includes(nome.toLowerCase()))
-  ), [daAba, statusFiltro, uf, linha, nome, comLinha])
+  ).sort((a, b) => (aba === 'habilitacao'
+      // Reprovados saem da fila: vão para o fim; o resto, do mais antigo na etapa.
+      ? Number(a.status === 'reprovado') - Number(b.status === 'reprovado') || (a.etapaDesde ?? '9').localeCompare(b.etapaDesde ?? '9')
+    : aba === 'empresa' ? (a.prazoEmpresa ?? '9').localeCompare(b.prazoEmpresa ?? '9') : 0)), [daAba, statusFiltro, uf, linha, nome, comLinha, aba])
   const ativosFiltro = [nome !== '', uf !== 'todos', comLinha && linha !== 'todos'].filter(Boolean).length
 
   return (
@@ -146,6 +157,30 @@ export function Mng12Profissionais() {
           <ConvitesProfissionais convites={convites} tipoSel={tipoSel} />
         ) : (<>
           <CardsStatus cards={CARDS[aba]} contagem={counts} selecionado={statusFiltro} onSelecionar={setStatusFiltro} />
+          {aba === 'habilitacao' && (
+            <p className="-mt-1 mb-4 flex items-center gap-1.5 text-[12.5px] text-ink-secondary">
+              <Icon icon="ph:timer-bold" width={14} className="text-ink-muted" aria-hidden />
+              Prazo da YNA para analisar um cadastro (ou os ajustes recebidos): {SLA_ANALISE_DIAS_UTEIS} dias úteis. A lista começa pelos mais antigos na etapa.
+            </p>
+          )}
+          {aba === 'empresa' && config.status === 'success' && (
+            <div className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-secondary">
+              <span className="flex items-center gap-1.5"><Icon icon="ph:calendar-check-bold" width={14} className="text-ink-muted" aria-hidden />
+                Prazo para enviar a empresa: <strong className="font-semibold text-ink">{config.data.prazoEmpresaDias} dias</strong> após a aprovação, com lembretes na metade do prazo e 7 dias antes do fim.</span>
+              <button type="button" onClick={() => setEditarPrazo(true)} className="font-medium text-primary hover:underline dark:text-primary-300">Alterar</button>
+            </div>
+          )}
+          {aba === 'habilitados' && config.status === 'success' && (
+            <div className="-mt-1 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-4 py-3">
+              <p className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-secondary">
+                <Icon icon={config.data.plataformaAberta ? 'ph:rocket-launch-bold' : 'ph:hourglass-medium-bold'} width={16} className="mt-px shrink-0 text-primary dark:text-primary-300" aria-hidden />
+                {config.data.plataformaAberta
+                  ? 'Plataforma aberta: os habilitados foram avisados e só aparecem para os beneficiários depois de confirmar a agenda e o perfil.'
+                  : 'A plataforma ainda não abriu para os atendimentos. Na abertura, os habilitados ativos recebem um e-mail para confirmar a agenda e o perfil.'}
+              </p>
+              {!config.data.plataformaAberta && <Button size="sm" variant="secondary" iconLeft="ph:megaphone-bold" onClick={() => setAbertura(true)}>Avisar abertura</Button>}
+            </div>
+          )}
 
           <div className="mb-4">
             <FiltrosBar ativos={ativosFiltro} onLimpar={limparFiltros}>
@@ -186,6 +221,7 @@ export function Mng12Profissionais() {
                         <p className="truncate font-heading text-sm font-semibold text-ink">{p.nome}</p>
                         <p className="truncate text-[12.5px] text-ink-secondary">{p.tipoLabel} · {p.conselho} · {p.uf}</p>
                       </div>
+                      <InfoEtapa p={p} aba={aba} plataformaAberta={config.status === 'success' && config.data.plataformaAberta} />
                       <Badge tone={PROF_STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge>
                     </button>
                   ))}
@@ -200,11 +236,102 @@ export function Mng12Profissionais() {
         </>)}
       </div>
 
+      <PrazoEmpresaModal open={editarPrazo} atual={config.status === 'success' ? config.data.prazoEmpresaDias : 60} onClose={() => setEditarPrazo(false)} onSalvo={() => { setEditarPrazo(false); config.reload() }} />
+      <AberturaModal open={abertura} ativos={all.filter((p) => p.status === 'ativo').length} onClose={() => setAbertura(false)} onFeito={() => { setAbertura(false); config.reload() }} />
+
       <ConvidarProfissionalModal
         open={convidar} tipos={tipos.status === 'success' ? tipos.data : []}
         onClose={() => setConvidar(false)}
         onEnviado={() => { convites.reload(); setAba('convidados') }}
       />
     </div>
+  )
+}
+
+/** Informação da etapa na linha: dias na análise (prazo de 3 dias úteis),
+   prazo da empresa ou data de habilitação e confirmação da agenda. */
+function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: Exclude<Aba, 'convidados'>; plataformaAberta: boolean }) {
+  const linha = (texto: string, sub?: string, cls = 'text-ink-secondary') => (
+    <div className="hidden shrink-0 text-right sm:block">
+      <p className={`text-[12.5px] font-medium ${cls}`}>{texto}</p>
+      {sub && <p className="text-[11px] text-ink-muted">{sub}</p>}
+    </div>
+  )
+  if (aba === 'habilitacao') {
+    const sla = slaAnalise(p)
+    if (!sla || p.status === 'reprovado') return null
+    const dias = sla.dias === 0 ? 'Chegou hoje' : `Há ${sla.dias} ${sla.dias === 1 ? 'dia útil' : 'dias úteis'}`
+    return linha(dias, sla.atrasado ? 'Fora do prazo de análise' : `Na etapa desde ${fmtData(p.etapaDesde)}`, sla.atrasado ? 'text-danger-ink' : 'text-ink-secondary')
+  }
+  if (aba === 'empresa') {
+    if (!p.prazoEmpresa || (p.status !== 'aprovado' && p.status !== 'empresa-expirada')) return null
+    const faltam = diasEntre(MNG_TODAY, p.prazoEmpresa)
+    return p.status === 'empresa-expirada'
+      ? linha(`Venceu em ${fmtData(p.prazoEmpresa)}`, `Há ${-faltam} dias`, 'text-danger-ink')
+      : linha(`Prazo até ${fmtData(p.prazoEmpresa)}`, `${faltam} ${faltam === 1 ? 'dia' : 'dias'}`, faltam <= 7 ? 'text-warning-ink' : 'text-ink-secondary')
+  }
+  if (!p.habilitadoEm) return null
+  const agenda = p.status !== 'ativo' ? undefined
+    : p.agendaConfirmadaEm ? `Agenda confirmada em ${fmtData(p.agendaConfirmadaEm)}`
+    : plataformaAberta ? 'Aguardando confirmar a agenda' : undefined
+  return linha(`Habilitado em ${fmtData(p.habilitadoEm)}`, agenda)
+}
+
+function PrazoEmpresaModal({ open, atual, onClose, onSalvo }: { open: boolean; atual: number; onClose: () => void; onSalvo: () => void }) {
+  const [dias, setDias] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const v = dias ?? String(atual)
+  const fechar = () => { setDias(null); setErro(null); onClose() }
+  const salvar = async () => {
+    setSalvando(true)
+    const r = await mngProfissionalService.salvarPrazoEmpresa(Number(v))
+    setSalvando(false)
+    if (!r.ok) { setErro(r.erro); return }
+    setDias(null); onSalvo()
+  }
+  return (
+    <Modal open={open} title="Prazo para enviar a empresa" onClose={fechar}>
+      <div className="flex flex-col gap-4">
+        <p className="text-[13.5px] leading-relaxed text-ink-secondary">
+          Quem é aprovado sem empresa tem este prazo, contado da aprovação, para enviar o cartão CNPJ e a conta no nome dela. Os lembretes saem na metade do prazo e 7 dias antes do fim. Se vencer, o profissional não consegue mais enviar: a YNA prorroga ou encerra o cadastro.
+        </p>
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Prazo, em dias</span>
+          <input type="number" min={15} max={180} value={v} onChange={(e) => { setDias(e.target.value); setErro(null) }} className="w-28 rounded border-[1.5px] border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-primary" />
+          <span className="mt-1 block text-[12px] text-ink-muted">De 15 a 180 dias. Vale para as próximas aprovações; os prazos já dados não mudam (use Prorrogar no profissional).</span>
+        </label>
+        {erro && <p role="alert" className="text-[12.5px] font-medium text-danger-ink">{erro}</p>}
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={fechar}>Cancelar</Button>
+          <Button fullWidth disabled={salvando} onClick={() => void salvar()}>{salvando ? 'Salvando…' : 'Salvar prazo'}</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function AberturaModal({ open, ativos, onClose, onFeito }: { open: boolean; ativos: number; onClose: () => void; onFeito: () => void }) {
+  const [salvando, setSalvando] = useState(false)
+  const [previa, setPrevia] = useState(false)
+  const enviar = async () => { setSalvando(true); await mngProfissionalService.avisarAbertura(); setSalvando(false); onFeito() }
+  return (
+    <Modal open={open} title="Avisar a abertura da plataforma" onClose={onClose} size={previa ? 'lg' : 'default'}>
+      <div className="flex flex-col gap-4">
+        <p className="text-[13.5px] leading-relaxed text-ink-secondary">
+          {ativos === 1 ? 'O profissional habilitado ativo recebe' : `Os ${ativos} profissionais habilitados ativos recebem`} um e-mail avisando que a plataforma abriu. Cada um só aparece para os beneficiários depois de confirmar a agenda e revisar o perfil.
+        </p>
+        <div>
+          <button type="button" onClick={() => setPrevia((x) => !x)} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300">
+            <Icon icon={previa ? 'ph:caret-up-bold' : 'ph:envelope-simple-bold'} width={14} aria-hidden /> {previa ? 'Ocultar prévia do e-mail' : 'Ver prévia do e-mail'}
+          </button>
+          {previa && <div className="mt-2"><EmailPreview email={montarEmail('plataforma-aberta', { nome: 'Mariana Lopes' })} para="mariana@ex.com" /></div>}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button fullWidth iconLeft="ph:megaphone-bold" disabled={salvando} onClick={() => void enviar()}>{salvando ? 'Enviando…' : 'Avisar os habilitados'}</Button>
+        </div>
+      </div>
+    </Modal>
   )
 }

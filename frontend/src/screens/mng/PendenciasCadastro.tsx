@@ -289,13 +289,13 @@ export function ComunicacaoCard({ d }: { d: MngProfissionalDetalhe }) {
 }
 
 /** Monta o e-mail com os dados da análise (pendências da rodada, prazo, motivo). */
-export function emailDe(d: MngProfissionalDetalhe, e: Pick<EmailEnviado, 'template' | 'rodada' | 'em' | 'motivo'>) {
+export function emailDe(d: MngProfissionalDetalhe, e: Pick<EmailEnviado, 'template' | 'rodada' | 'em' | 'motivo'> & Partial<Pick<EmailEnviado, 'entrevista' | 'prazo'>>) {
   const r = d.analise.rodadas.find((x) => x.numero === e.rodada)
   const daRodada = d.analise.pendencias.filter((p) => p.rodada === e.rodada && p.status !== 'rascunho')
   // Lembrete: só o que ainda está com o profissional.
   const pend = (e.template === 'lembrete-ajuste' ? daRodada.filter((p) => p.status === 'aberta' || p.status === 'respondida') : daRodada)
     .map((p) => ({ campo: p.campo.label, pedido: p.pedido }))
-  return montarEmail(e.template, { nome: d.nome, pendencias: pend, prazo: r?.prazo, rodada: e.rodada, enviadoEm: e.em, mensagem: r?.mensagem, motivo: e.motivo })
+  return montarEmail(e.template, { nome: d.nome, pendencias: pend, prazo: e.prazo ?? r?.prazo, rodada: e.rodada, enviadoEm: e.em, mensagem: e.template.startsWith('conta-') ? e.motivo : r?.mensagem, motivo: e.motivo, entrevista: e.entrevista })
 }
 
 /** Situação de um cadastro aguardando ajuste ou com o prazo vencido. */

@@ -5,6 +5,7 @@ import { Button } from '../../components/Button'
 import { CardPagina, FlowCabecalho, FlowCard, FlowNav } from '../../components/CardFlow'
 import { usePro } from '../../contexts/ProContext'
 import { DadosEmpresa, empresaCompleta } from './CadastroPartes'
+import { HOJE, fmtData } from '../../data/ajustesCadastro'
 
 /* PRO-EMPRESA — Envio da empresa por quem foi aprovado sem CNPJ. O resto do
    cadastro já foi aprovado; falta só a empresa e a conta no nome dela. Ao
@@ -12,21 +13,23 @@ import { DadosEmpresa, empresaCompleta } from './CadastroPartes'
    libera o profissional para atender. */
 export function ProEmpresa() {
   const navigate = useNavigate()
-  const { cadastro, updateCadastro, etapa, setEtapa } = usePro()
+  const { cadastro, updateCadastro, etapa, setEtapa, prazoEmpresa } = usePro()
+  // Prazo vencido: não envia mais; o andamento explica e indica falar com a YNA.
+  const vencido = !!prazoEmpresa && HOJE > prazoEmpresa
   const [enviado, setEnviado] = useState(false)
   // Abre já com "tenho empresa": é o que ele veio informar.
   useEffect(() => { if (cadastro.temCnpj !== true) updateCadastro({ temCnpj: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Empresa já enviada: acompanha pela tela de andamento.
-  useEffect(() => { if (etapa !== 'empresa-pendente' && !enviado) navigate('/pro/cadastro/processo', { replace: true }) }, [etapa, enviado, navigate])
+  useEffect(() => { if ((etapa !== 'empresa-pendente' || vencido) && !enviado) navigate('/pro/cadastro/processo', { replace: true }) }, [etapa, enviado, vencido, navigate])
   if (enviado) return <EmpresaEnviada />
 
   const enviar = () => { if (!empresaCompleta(cadastro)) return; setEtapa('empresa-validacao'); setEnviado(true) }
 
   return (
-    <CardPagina exitTo="/pro/cadastro/processo">
+    <CardPagina exitTo="/pro/cadastro/processo" ajuda>
       <FlowCard>
         <FlowCabecalho rotulo="Empresa e dados bancários" titulo="Informe a sua empresa"
-          desc="Seu cadastro já foi aprovado. Falta só a empresa: com ela conferida, você fica habilitado para atender na YNA." />
+          desc={`Seu cadastro já foi aprovado. Falta só a empresa: com ela conferida, você fica habilitado para atender na YNA.${prazoEmpresa ? ` Envie até ${fmtData(prazoEmpresa)}.` : ''}`} />
         <DadosEmpresa cadastro={cadastro} atualizar={updateCadastro} comEscolha={false} />
         <FlowNav onAnterior={() => navigate('/pro/cadastro/processo')} onProximo={enviar} proximo="Enviar para a YNA" proximoIconLeft="ph:paper-plane-tilt-bold" desabilitado={!empresaCompleta(cadastro)} />
       </FlowCard>

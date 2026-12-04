@@ -24,6 +24,25 @@ export const somaDias = (iso: string, dias: number) => {
 }
 export const diasEntre = (de: string, ate: string) =>
   Math.round((new Date(`${ate}T12:00:00`).getTime() - new Date(`${de}T12:00:00`).getTime()) / 86400000)
+/** Dias úteis (segunda a sexta) depois de `de`, até `ate` inclusive. Sem feriados no protótipo. */
+export const diasUteisEntre = (de: string, ate: string) => {
+  let n = 0
+  for (let d = somaDias(de, 1); d <= ate; d = somaDias(d, 1)) { const w = new Date(`${d}T12:00:00`).getDay(); if (w !== 0 && w !== 6) n++ }
+  return n
+}
+/** Data que fica `n` dias úteis depois de `iso`. */
+export const somaDiasUteis = (iso: string, n: number) => {
+  let d = iso
+  for (let i = 0; i < n;) { d = somaDias(d, 1); const w = new Date(`${d}T12:00:00`).getDay(); if (w !== 0 && w !== 6) i++ }
+  return d
+}
+/** Prazo da YNA para analisar o cadastro enviado (ou os ajustes recebidos). */
+export const SLA_ANALISE_DIAS_UTEIS = 3
+/** Faltas na entrevista: na segunda, a YNA não remarca mais. */
+export const ENTREVISTA_MAX_FALTAS = 2
+/** Canal de ajuda do profissional durante o cadastro. */
+export const CONTATO_YNA = { whatsapp: '(11) 4000-2026', whatsappLink: 'https://wa.me/551140002026', email: 'cadastro@yna.care', horario: 'Segunda a sexta, das 9h às 18h' }
+
 export const fmtData = (iso?: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—')
 
 export const SECAO_LABEL: Record<PendenciaSecao, string> = {

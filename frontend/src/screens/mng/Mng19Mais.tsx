@@ -30,8 +30,7 @@ export function Mng19Mais() {
 
   const grupos: { titulo: string; items: MaisItem[] }[] = [
     { titulo: 'Operação', items: [
-      { icon: 'ph:lifebuoy-bold', label: 'Suporte e tickets', to: '/mng/suporte', badge: unreadNotifs },
-      { icon: 'ph:bell-bold', label: 'Notificações', to: '/mng/notificacoes' },
+      { icon: 'ph:bell-bold', label: 'Notificações', to: '/mng/notificacoes', badge: unreadNotifs },
     ] },
     { titulo: 'Conformidade NR-1', items: [
       { icon: 'ph:shield-check-bold', label: 'Modelos de avaliação NR-1', to: '/mng/nr1/modelos' },

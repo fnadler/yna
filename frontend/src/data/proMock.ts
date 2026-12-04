@@ -8,7 +8,7 @@ import type { ProCadastro, ProDisponibilidade, ProProfile, ProSession, Prontuari
    profissional. As chaves de `perfil` são os campos de
    `camposPerfil(tipo Psicólogo)` em `tiposProfissional.ts` (comuns + específicos). */
 export const proCadastroDemo: ProCadastro = {
-  nomeCompleto: 'Mariana Lopes', cpf: '123.456.789-00', email: 'mariana@ex.com', telefone: '(11) 98812-4431', instagram: '@marilopes.psi',
+  nomeCompleto: 'Mariana Lopes', cpf: '123.456.789-09', email: 'mariana@ex.com', telefone: '(11) 98812-4431', instagram: '@marilopes.psi',
   declaracoes: ['dec-horas', 'dec-ambiente', 'dec-equipamento', 'dec-entrevista'],
   temCnpj: true, cnpj: '48.902.115/0001-20', razaoSocial: 'ML Psicologia Ltda.', cartaoCnpj: 'cartao-cnpj.pdf', contratoSocial: 'contrato-social.pdf',
   banco: '260 · Nubank', agencia: '0001', conta: '88213-4', pixChave: 'contato@mlpsicologia.com.br',

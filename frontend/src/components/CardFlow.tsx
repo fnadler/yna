@@ -11,19 +11,19 @@ import { TopoSaida } from './TopoSaida'
    cadastro do profissional. */
 
 /** Layout de rota: gradiente + TopoSaida + coluna central. Sem `exitTo`, só a logo. */
-export function CardLayout({ exitTo }: { exitTo?: string }) {
+export function CardLayout({ exitTo, exitLabel, ajuda }: { exitTo?: string; exitLabel?: string; ajuda?: boolean }) {
   return (
-    <CardPagina exitTo={exitTo}>
+    <CardPagina exitTo={exitTo} exitLabel={exitLabel} ajuda={ajuda}>
       <Outlet />
     </CardPagina>
   )
 }
 
 /** A mesma composição, para telas fora de um layout de rota. */
-export function CardPagina({ exitTo, children }: { exitTo?: string; children: ReactNode }) {
+export function CardPagina({ exitTo, exitLabel, ajuda, children }: { exitTo?: string; exitLabel?: string; ajuda?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col items-center overflow-x-hidden bg-yna-gradient px-5 py-6 lg:py-10">
-      <TopoSaida exitTo={exitTo} className="mb-4 max-w-xl lg:mb-6" />
+      <TopoSaida exitTo={exitTo} exitLabel={exitLabel} ajuda={ajuda} className="mb-4 max-w-xl lg:mb-6" />
       <div className="w-full max-w-xl">{children}</div>
     </div>
   )

@@ -20,6 +20,7 @@ import { ProCad01Wizard } from './screens/pro/ProCad01Wizard'
 import { ProCad02Processo } from './screens/pro/ProCad02Processo'
 import { ProCad03Ajustes } from './screens/pro/ProCad03Ajustes'
 import { ProEntrar } from './screens/pro/ProEntrar'
+import { ProConfirmarAgenda } from './screens/pro/ProConfirmarAgenda'
 import { ProEmpresa } from './screens/pro/ProEmpresa'
 import { RhProvider } from './contexts/RhContext'
 import { RhAppLayout } from './components/RhAppLayout'
@@ -207,7 +208,7 @@ export function App() {
               <Route path="/pro/conta-criada" element={<Pro03bContaCriada />} />
 
               {/* Cadastro do profissional (intro → etapas) — fluxo em card (mesmo padrão do colaborador) */}
-              <Route element={<CardLayout exitTo="/pro/entrar" />}>
+              <Route element={<CardLayout exitTo="/pro/entrar?salvo=1" exitLabel="Salvar e sair" ajuda />}>
                 <Route path="/pro/cadastro/intro" element={<ProCad00Intro />} />
                 <Route path="/pro/cadastro/etapas" element={<ProCad01Wizard />} />
                 <Route path="/pro/cadastro/ajustes" element={<ProCad03Ajustes />} />
@@ -215,9 +216,10 @@ export function App() {
               {/* Cadastro enviado / em análise e envio da empresa de quem foi aprovado sem CNPJ — full-screen */}
               <Route path="/pro/cadastro/processo" element={<ProCad02Processo />} />
               <Route path="/pro/empresa" element={<ProEmpresa />} />
+              <Route path="/pro/confirmar-agenda" element={<ProConfirmarAgenda />} />
 
               {/* Entrada (convite) e criação da conta — fluxo em card */}
-              <Route element={<CardLayout />}>
+              <Route element={<CardLayout ajuda />}>
                 <Route path="/pro/convite/invalido" element={<Pro02LinkInvalido />} />
                 <Route path="/pro/convite/:token" element={<Pro01Convite />} />
                 <Route path="/pro/entrar" element={<ProEntrar />} />

@@ -7,7 +7,6 @@ import { PAGE_MAX_W } from '../../lib/layout'
 import { useService } from '../../hooks/useService'
 import { useMng } from '../../contexts/MngContext'
 import { mngDashboardService, mngEmpresaService } from '../../services/mng'
-import { mngTickets } from '../../data/mngMock'
 
 const num = (n: number) => n.toLocaleString('pt-BR')
 const pct = (n: number) => `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
@@ -24,10 +23,9 @@ export function Mng10Home() {
   const empresasSemInventario = useService(() => mngEmpresaService.list(), [])
   const firstName = gestor.nome.split(' ')[0]
 
-  const pendencias = (count: { empresasSemInventario: number; casosCanalEscutaAbertos: number }) => [
+  const pendencias = (count: { empresasSemInventario: number }) => [
     { icon: 'ph:shield-warning-bold', label: 'Empresas sem inventário gerado', count: count.empresasSemInventario, to: '/mng/empresas' },
-    { icon: 'ph:megaphone-simple-bold', label: 'Casos abertos no canal de escuta', count: count.casosCanalEscutaAbertos, to: '/mng/suporte' },
-    { icon: 'ph:lifebuoy-bold', label: 'Chamados abertos no suporte', count: mngTickets.filter((t) => t.status === 'aberto').length, to: '/mng/suporte?status=aberto' },
+    // Suporte e canal de escuta ficam fora desta fase.
   ]
 
   return (
@@ -96,7 +94,6 @@ export function Mng10Home() {
                 <div className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-2">
                   {pendencias({
                     empresasSemInventario: ck.data.empresasSemInventario,
-                    casosCanalEscutaAbertos: ck.data.casosCanalEscutaAbertos,
                   }).map((p) => (
                     <button key={p.label} onClick={() => navigate(p.to)} className="flex items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-surface-hover">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary dark:text-primary-300"><Icon icon={p.icon} width={18} aria-hidden /></div>

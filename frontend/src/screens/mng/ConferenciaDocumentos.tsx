@@ -5,7 +5,7 @@ import { Icon } from '@iconify/react'
 import { VerificacaoSecao, pendenciasDoGrupo } from './AnaliseCadastro'
 import { itensVerificacao, VERIF_ITEM_LABEL } from '../../services/mng'
 import { mngTiposProfissional } from '../../data/mngMock'
-import { camposConta, camposDiplomaExtra, camposDocumentoIdentidade, camposExperiencia, camposGraduacao, camposHabilitacao, diplomaTemVerso, documentoTemVerso } from '../../data/tiposProfissional'
+import { camposConta, camposDiplomaExtra, camposDocumentoIdentidade, camposExperiencia, camposGraduacao, camposHabilitacao, diplomaTemVerso, diplomaDoExterior, rotuloDiploma, documentoTemVerso } from '../../data/tiposProfissional'
 import { lerAlvo } from '../../data/ajustesCadastro'
 import { MarcadorPendencia } from './PendenciasCadastro'
 import type { MngCampoCadastro, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, PendenciaSecao } from '../../types'
@@ -81,9 +81,10 @@ export function documentosDaSecao(d: MngProfissionalDetalhe, secao: MngVerifItem
         linha('Instituição', v('grad-instituicao'), perfil('habilitacao', 'grad-instituicao')),
         linha('Conclusão', fmt(v('grad-conclusao')), perfil('habilitacao', 'grad-conclusao')),
       ] },
-      ...arquivo('diploma-frente', diplomaTemVerso(v('grad-diploma-tipo')) ? 'Diploma · frente' : 'Diploma', v('grad-diploma'),
-        perfil('habilitacao', 'grad-diploma', diplomaTemVerso(v('grad-diploma-tipo')) ? 'Diploma · frente' : 'Diploma')),
+      ...arquivo('diploma-frente', diplomaTemVerso(v('grad-diploma-tipo')) ? `${rotuloDiploma(v('grad-diploma-tipo'))} · frente` : rotuloDiploma(v('grad-diploma-tipo')), v('grad-diploma'),
+        perfil('habilitacao', 'grad-diploma', diplomaTemVerso(v('grad-diploma-tipo')) ? `${rotuloDiploma(v('grad-diploma-tipo'))} · frente` : rotuloDiploma(v('grad-diploma-tipo')))),
       ...(diplomaTemVerso(v('grad-diploma-tipo')) ? arquivo('diploma-verso', 'Diploma · verso', v('grad-diploma-verso'), perfil('habilitacao', 'grad-diploma-verso')) : []),
+      ...(diplomaDoExterior(v('grad-diploma-tipo')) ? arquivo('revalidacao', 'Comprovante de revalidação', v('grad-revalidacao'), perfil('habilitacao', 'grad-revalidacao')) : []),
       ...arquivo('certidao', 'Certidão de regularidade', v('conselho-certidao'), perfil('habilitacao', 'conselho-certidao')),
     ]
     return { docs, padrao: ['dados', 'diploma-frente', diplomaTemVerso(v('grad-diploma-tipo')) ? 'diploma-verso' : 'certidao'] }
