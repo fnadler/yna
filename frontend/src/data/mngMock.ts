@@ -319,6 +319,7 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
     // Beatriz: selfie de outra pessoa — caso para testar a divergência.
     'id-selfie': selfie(p.id === 'p-3' ? 'pink' : p.palette),
     'foto-perfil': p.fotoUrl ?? fotoPerfil(p.palette),
+    'conselho-carteira': `carteira-crp-${p.nome.split(' ')[0].toLowerCase()}.pdf`,
     'conselho-certidao': certidaoRegularidade({ nome: p.nome, registro: str('c1'), uf: p.uf, conselho: 'CRP', inscricao: str('conselho-inscricao') }),
     'grad-diploma-tipo': 'Impresso',
     'grad-diploma': diplomaFrente(grad),
@@ -329,6 +330,7 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
   const semCnpj = p.id === 'p-8' || p.id === 'p-14' || p.id === 'p-16'
   return {
     ...demo, nomeCompleto: p.nome, email: p.email, perfil,
+    libras: p.id === 'p-5' ? 'fluente' : 'interprete',
     instagram: `@${p.nome.split(' ')[0].toLowerCase()}.psi`, pixChave: `financeiro@${p.initials.toLowerCase()}psicologia.com.br`,
     formacoes: demo.formacoes.map((f) => ({ ...f, comprovante: f.emAndamento ? undefined : certificadoCurso({ nome: p.nome, curso: f.curso, instituicao: f.instituicao, fim: f.fim }) })),
     ...(semCnpj

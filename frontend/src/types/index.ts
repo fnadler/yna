@@ -854,9 +854,13 @@ export interface ProCadastro {
   contratoSocial?: string; banco: string; agencia: string; conta: string; pixChave: string
   // Perfil público
   instagram: string; cursos: ProCursoCert[]; idiomas: ProIdioma[]
+  /** Atendimento em Libras: fluente, aceita atender com intérprete, ou não atende. */
+  libras?: ProLibras
   /** Vídeo de apresentação: arquivo gravado ou enviado. */
   videoApresentacao?: { nome: string; duracao?: number }
 }
+
+export type ProLibras = 'fluente' | 'interprete' | 'nao'
 
 /** Campo customizável do cadastro do profissional (formulário flexível). */
 export type MngCampoTipo =
@@ -954,6 +958,8 @@ export interface MngTipoProfissional {
   /** Mínimo de horas semanais que o profissional precisa disponibilizar
      para se habilitar (cada horário da grade de disponibilidade = 1 hora). */
   horasMinSemana: number
+  /** Máximo de horários (atendimentos) por dia na grade de disponibilidade. */
+  horasMaxDia: number
   /** Ids das graduações que habilitam o profissional neste tipo (catálogo
      mngGraduacoes). O curso, a instituição, a conclusão e o diploma são
      obrigatórios para todos os tipos, na etapa Formação. */
@@ -993,7 +999,7 @@ export interface MngProfissional {
   sessoesRealizadas: number
   qualidadeGeral: number   // índice geral 0–100
   avaliacao: number        // 0–5
-  /** Desde quando está na etapa atual (para o prazo de análise de 3 dias úteis). */
+  /** Desde quando está na etapa atual (para o prazo de análise, em dias úteis). */
   etapaDesde?: string
   /** Quando ficou habilitado (conta ativa). */
   habilitadoEm?: string

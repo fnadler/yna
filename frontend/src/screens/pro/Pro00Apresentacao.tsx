@@ -13,11 +13,11 @@ const slides = [
     eyebrow: 'Por que a YNA',
     title: 'Atenda com autonomia e respaldo',
     highlight: 'autonomia e respaldo',
-    body: 'Você cuida; a YNA cuida do resto — agenda, prontuário, pagamentos e supervisão clínica.',
+    body: 'Você cuida; a YNA cuida do resto: agenda, prontuário, pagamentos e rounds clínicos.',
   },
   {
     image: '/images/slide2-pro.png',
-    eyebrow: 'Como você cresce',
+    eyebrow: 'Seu desenvolvimento profissional',
     title: 'Cada vez mais perto de quem precisa',
     highlight: 'quem precisa',
     body: 'Match curado, vídeo de apresentação e a Academia YNA para você atender melhor e ampliar o seu alcance.',
@@ -27,7 +27,7 @@ const slides = [
     eyebrow: 'Como começa',
     title: 'Seu perfil pronto em poucos passos',
     highlight: 'poucos passos',
-    body: 'Crie sua conta, monte seu perfil profissional e comece a atender — com ativação fast-track em até 48h.',
+    body: 'Crie sua conta, monte seu perfil profissional e envie para análise. A equipe da YNA retorna em até 7 dias úteis.',
   },
 ]
 

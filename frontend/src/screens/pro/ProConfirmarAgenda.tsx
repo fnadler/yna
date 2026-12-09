@@ -33,7 +33,7 @@ export function ProConfirmarAgenda() {
         <Disponibilidade value={grade} onChange={setGrade} />
         <div className="mt-6 rounded-lg border border-border p-4">
           <p className="flex items-center gap-2 text-[13.5px] font-semibold text-ink"><Icon icon="ph:user-circle-bold" width={17} className="text-primary dark:text-primary-300" aria-hidden /> Seu perfil</p>
-          <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">Apresentação, como você trabalha, linhas teóricas, áreas de atuação e vídeo. É o que o beneficiário lê antes de escolher você.</p>
+          <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">Apresentação, como você trabalha, linhas teóricas, áreas de saber e vídeo. É o que o beneficiário lê antes de escolher você.</p>
           <button type="button" onClick={() => window.open('/pro/perfil', '_blank')} className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300">
             <Icon icon="ph:arrow-square-out-bold" width={14} aria-hidden /> Revisar meu perfil (abre em outra aba)
           </button>

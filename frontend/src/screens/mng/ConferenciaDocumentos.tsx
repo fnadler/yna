@@ -85,6 +85,7 @@ export function documentosDaSecao(d: MngProfissionalDetalhe, secao: MngVerifItem
         perfil('habilitacao', 'grad-diploma', diplomaTemVerso(v('grad-diploma-tipo')) ? `${rotuloDiploma(v('grad-diploma-tipo'))} · frente` : rotuloDiploma(v('grad-diploma-tipo')))),
       ...(diplomaTemVerso(v('grad-diploma-tipo')) ? arquivo('diploma-verso', 'Diploma · verso', v('grad-diploma-verso'), perfil('habilitacao', 'grad-diploma-verso')) : []),
       ...(diplomaDoExterior(v('grad-diploma-tipo')) ? arquivo('revalidacao', 'Comprovante de revalidação', v('grad-revalidacao'), perfil('habilitacao', 'grad-revalidacao')) : []),
+      ...(tipo?.exigeConselho ? arquivo('carteira', `Carteira do ${sigla}`, v('conselho-carteira'), perfil('habilitacao', 'conselho-carteira')) : []),
       ...arquivo('certidao', 'Certidão de regularidade', v('conselho-certidao'), perfil('habilitacao', 'conselho-certidao')),
     ]
     return { docs, padrao: ['dados', 'diploma-frente', diplomaTemVerso(v('grad-diploma-tipo')) ? 'diploma-verso' : 'certidao'] }
@@ -110,7 +111,7 @@ export function documentosDaSecao(d: MngProfissionalDetalhe, secao: MngVerifItem
         linha('Nome completo', c.nomeCompleto),
         linha('Formação', [v('grad-curso'), v('grad-instituicao')].filter(Boolean).join(' · ')),
         linha('Duração do vídeo', c.videoApresentacao?.duracao !== undefined ? `${fmtDur(c.videoApresentacao.duracao)} (esperado: 1:00 a 1:30)` : '—'),
-        linha('Roteiro pedido', 'Nome e formação · áreas de atuação e abordagem · como são as sessões · mensagem de acolhimento'),
+        linha('Roteiro pedido', 'Nome e formação · áreas de saber e abordagem · como são as sessões e a metodologia · mensagem de acolhimento'),
       ] },
       ...arquivo('selfie', 'Selfie', v('id-selfie'), perfil('identidade', 'id-selfie')),
       ...arquivo('foto-perfil', 'Foto de perfil', v('foto-perfil'), perfil('identidade', 'foto-perfil')),

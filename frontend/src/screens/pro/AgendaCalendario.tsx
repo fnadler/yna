@@ -135,7 +135,7 @@ export function AgendaCalendario({ date, hours, sessions, availableHours, blocke
       {blocked && (
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-[13px] text-danger-ink">
           <Icon icon="ph:prohibit-bold" width={15} className="shrink-0" aria-hidden />
-          Dia bloqueado{blocked.motivo ? ` — ${blocked.motivo}` : ''}
+          Dia bloqueado{blocked.motivo ? `: ${blocked.motivo}` : ''}
         </div>
       )}
 

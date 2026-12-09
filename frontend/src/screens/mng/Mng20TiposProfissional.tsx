@@ -106,7 +106,7 @@ function CardTipo({ t, onAbrir }: { t: MngTipoComVinculos; onAbrir: () => void }
           <div className="min-w-0">
             <p className="truncate font-heading text-sm font-semibold text-ink">{t.nome}</p>
             <p className="truncate text-[12.5px] text-ink-secondary">
-              {AREA_LABEL[t.area]} · {t.exigeConselho ? `Conselho ${t.conselho}` : 'Sem conselho'} · {t.duracaoMin} min · mín. {t.horasMinSemana} h/semana
+              {AREA_LABEL[t.area]} · {t.exigeConselho ? `Conselho ${t.conselho}` : 'Sem conselho'} · {t.duracaoMin} min · mín. {t.horasMinSemana} h/semana · máx. {t.horasMaxDia}/dia
             </p>
           </div>
         </div>

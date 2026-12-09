@@ -192,10 +192,12 @@ export const empresaDepois = (d: MngProfissionalDetalhe) =>
   Boolean(d.analiseEmpresa.enviadaEm) || d.status === 'aprovado' || d.status === 'validacao' || d.status === 'validacao-ajuste'
 
 /** Grupos verificados. Cadastro: tudo, e a empresa (com os dados bancários)
-   só para quem já tinha CNPJ. Fase da empresa: só a empresa. */
+   só para quem já tinha CNPJ. O vídeo pode vir depois: sem ele, o cadastro
+   é aprovado sem esse grupo, e o perfil só vai ao ar quando o vídeo chegar.
+   Fase da empresa: só a empresa. */
 export const itensVerificacao = (d: MngProfissionalDetalhe): GrupoVerif[] => {
   if (d.fase === 'empresa') return ['empresa']
-  const base: GrupoVerif[] = ['identidade', 'habilitacao', 'experiencia', 'perfil-publico', 'disponibilidade', 'video']
+  const base: GrupoVerif[] = ['identidade', 'habilitacao', 'experiencia', 'perfil-publico', 'disponibilidade', ...(d.cadastro.videoApresentacao ? ['video' as const] : [])]
   return d.cadastro.temCnpj && !empresaDepois(d) ? [...base, 'empresa'] : base
 }
 
@@ -239,7 +241,7 @@ export function statusAtual<T extends MngProfissional>(p: T): T {
   return rodadaExpirada(rodadaAtual(analiseDe(p.id).rodadas), MNG_TODAY) ? { ...p, status: 'expirado' } : p
 }
 
-/** Prazo de análise da YNA: 3 dias úteis desde que o cadastro (ou o ajuste) chegou. */
+/** Prazo de análise da YNA: SLA_ANALISE_DIAS_UTEIS dias úteis desde que o cadastro (ou o ajuste) chegou. */
 export const ETAPAS_COM_SLA: MngProfStatus[] = ['para-analise', 'em-analise']
 export function slaAnalise(p: MngProfissional): { dias: number; atrasado: boolean } | null {
   if (!p.etapaDesde) return null

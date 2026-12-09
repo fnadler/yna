@@ -11,7 +11,7 @@ import { HOJE, SLA_ANALISE_DIAS_UTEIS, fmtData } from '../../data/ajustesCadastr
 import { ContinuarNoCelular } from '../../components/ContinuarNoCelular'
 import { totalSlots } from '../../components/GradeDisponibilidade'
 import { problemasEtapa } from './validacaoCadastro'
-import { PRO_DIAS_SEMANA, PRO_NIVEIS_FORMACAO } from '../../data/proMock'
+import { PRO_DIAS_SEMANA, PRO_NIVEIS_FORMACAO, rotuloLibras } from '../../data/proMock'
 import { DadosEmpresa, Disponibilidade, GravarVideo, PerfilPublico } from './CadastroPartes'
 import {
   TIPOS_DOCUMENTO, camposApresentacao, camposAtuacao, camposConta, camposExperiencia, camposGraduacao, camposHabilitacao,
@@ -32,8 +32,8 @@ const HEAD: { tag: string; title: string; desc: string }[] = [
   { tag: 'Experiência', title: 'Sua experiência', desc: 'Conte há quanto tempo você atende e envie o seu currículo e os certificados que tiver.' },
   { tag: 'Atuação', title: 'Como você atende', desc: 'Isso nos ajuda a entender o seu perfil e, depois, a indicar você para as pessoas certas.' },
   { tag: 'Seu perfil', title: 'Monte o seu perfil', desc: 'É o que o beneficiário lê antes de escolher você. Escreva como se estivesse conversando com ele.' },
-  { tag: 'Disponibilidade', title: 'Quando você pode atender', desc: 'Escolha os dias e marque, de hora em hora, os horários em que você pode atender. Depois, você muda quando quiser na Agenda.' },
-  { tag: 'Vídeo de apresentação', title: 'Grave o seu vídeo de apresentação', desc: 'É o primeiro contato do beneficiário com você. Pode gravar agora, pela câmera, ou enviar um vídeo pronto.' },
+  { tag: 'Disponibilidade', title: 'Quando você pode atender', desc: `Escolha os dias e marque, de hora em hora, os horários em que você pode atender. Marque quantos horários quiser: no mínimo ${tipoProfissionalAtivo.horasMinSemana} por semana e no máximo ${tipoProfissionalAtivo.horasMaxDia} por dia. Depois, você muda quando quiser na Agenda.` },
+  { tag: 'Vídeo de apresentação', title: 'Grave o seu vídeo de apresentação', desc: 'É o primeiro contato do beneficiário com você. Pode gravar agora, pela câmera, enviar um vídeo pronto ou deixar para depois.' },
   { tag: 'Empresa e dados bancários', title: 'Sua empresa', desc: 'A YNA contrata profissionais como pessoa jurídica (PJ). Se ainda não tiver empresa, você pode enviar o cadastro e informar a empresa depois.' },
 ]
 const TOTAL = HEAD.length
@@ -351,9 +351,9 @@ function Revisao({ f, onEditar }: { f: ProCadastro; onEditar: (etapa: number) =>
     v('grad-diploma-tipo'),
     [v('exp-anos'), f.formacoes.length ? `${f.formacoes.length} ${f.formacoes.length === 1 ? 'especialização' : 'especializações'}` : 'sem especializações'].filter(Boolean).join(' · '),
     v('c3') || v('c4'),
-    ['Apresentação e "Como você trabalha"', f.idiomas.length ? `${f.idiomas.length} ${f.idiomas.length === 1 ? 'outro idioma' : 'outros idiomas'}` : ''].filter(Boolean).join(' · '),
+    ['Apresentação e "Como você trabalha"', f.libras ? rotuloLibras(f.libras) : '', f.idiomas.length ? `${f.idiomas.length} ${f.idiomas.length === 1 ? 'outro idioma' : 'outros idiomas'}` : ''].filter(Boolean).join(' · '),
     `${totalSlots(g)} horários por semana, em ${dias} ${dias === 1 ? 'dia' : 'dias'}`,
-    f.videoApresentacao ? `${f.videoApresentacao.nome}` : '',
+    f.videoApresentacao ? `${f.videoApresentacao.nome}` : 'Você envia depois, pela sua conta',
     f.temCnpj ? `${f.razaoSocial} · CNPJ ${f.cnpj}` : f.temCnpj === false ? 'Sem empresa: você informa depois da aprovação' : '',
   ]
   const problemas = HEAD.map((_, i) => problemasEtapa(i, f, tipo))
@@ -469,6 +469,7 @@ function DadosEtapa({ i, f }: { i: number; f: ProCadastro }) {
     <>
       {campos(camposApresentacao(tipo))}
       <Dado rotulo="Instagram">{f.instagram || '—'}</Dado>
+      <Dado rotulo="Libras">{rotuloLibras(f.libras)}</Dado>
       <Dado rotulo="Outros idiomas">{f.idiomas.length ? f.idiomas.map((x) => `${x.idioma}${x.nivel ? ` (${x.nivel})` : ''}`).join(', ') : 'Nenhum'}</Dado>
     </>
   )
@@ -491,7 +492,7 @@ function DadosEtapa({ i, f }: { i: number; f: ProCadastro }) {
     const vid = f.videoApresentacao
     return vid
       ? <p className="flex items-center gap-2 text-[13px] text-ink"><Icon icon="ph:video-bold" width={16} className="text-primary dark:text-primary-300" aria-hidden />{vid.nome}{vid.duracao ? <span className="text-ink-muted">· {Math.floor(vid.duracao / 60)}:{String(Math.round(vid.duracao % 60)).padStart(2, '0')}</span> : null}</p>
-      : <p className="text-[13px] text-warning-ink">Vídeo não enviado</p>
+      : <p className="text-[13px] text-ink-secondary">Você vai enviar o vídeo depois, pela sua conta. O seu perfil só aparece para os beneficiários depois que a YNA conferir o vídeo.</p>
   }
   // Empresa e dados bancários
   if (f.temCnpj === false) return <p className="text-[13px] text-ink-secondary">Você ainda não tem empresa. Informe depois da aprovação, pela sua conta.</p>

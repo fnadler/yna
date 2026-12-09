@@ -84,6 +84,7 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
       break
     case 7:
       out.push(...faltando(camposApresentacao(tipo), p))
+      if (!f.libras) out.push('Libras: diga se você é fluente em Libras ou se aceita atender com intérprete.')
       if (f.idiomas.some((i) => !i.idioma || !i.nivel)) out.push('Idiomas: escolha o idioma e o nível, ou remova o item vazio.')
       break
     case 8: {
@@ -92,11 +93,11 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
       if (total < min) out.push(`Disponibilidade: marque ao menos ${min} horários por semana (você marcou ${total}).`)
       const dia = PRO_DIAS_SEMANA.find((x) => g[x]?.active && !g[x].times.length)
       if (dia) out.push(`Disponibilidade: ${dia} está ligado, mas sem horário. Marque os horários ou desligue o dia.`)
+      const acima = PRO_DIAS_SEMANA.find((x) => g[x]?.active && g[x].times.length > tipo.horasMaxDia)
+      if (acima) out.push(`Disponibilidade: ${acima} tem mais de ${tipo.horasMaxDia} horários. O máximo é de ${tipo.horasMaxDia} atendimentos por dia.`)
       break
     }
-    case 9:
-      if (!f.videoApresentacao) out.push('Vídeo de apresentação: grave ou envie o vídeo.')
-      break
+    // 9 — Vídeo de apresentação: pode ser enviado depois, não bloqueia o envio.
     case 10:
       if (f.temCnpj === null) out.push('Diga se você já tem empresa.')
       else if (f.temCnpj) {

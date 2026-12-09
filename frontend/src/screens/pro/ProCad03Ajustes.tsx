@@ -190,7 +190,7 @@ function Correcao({ p, valor, onChange }: { p: PendenciaCadastro; valor: Pendenc
   const chave = p.alvo.split(':')[1]
   const v = typeof valor === 'string' ? valor || undefined : undefined
   if (p.alvo === 'disponibilidade') {
-    return <GradeDisponibilidade minimoHoras={tipoProfissionalAtivo.horasMinSemana} value={(valor ?? {}) as Record<string, ProDiaDisponibilidade>} onChange={onChange} />
+    return <GradeDisponibilidade minimoHoras={tipoProfissionalAtivo.horasMinSemana} maximoDia={tipoProfissionalAtivo.horasMaxDia} value={(valor ?? {}) as Record<string, ProDiaDisponibilidade>} onChange={onChange} />
   }
   if (p.alvo === 'video') return <VideoApresentacao valor={v ? { nome: v } : undefined} onChange={(x) => onChange(x?.nome)} />
   if (chave === 'id-selfie') return <SelfieCamera valor={v} onChange={onChange} />

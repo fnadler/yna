@@ -75,8 +75,8 @@ export function Pro01Convite() {
             {convite ? `${convite.nome.split(' ')[0]}, você foi indicado(a) para fazer parte da YNA` : 'Você foi indicado(a) para fazer parte da YNA'}
           </h1>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-            A YNA reconhece o seu trabalho — e nós queremos construir esse cuidado com você.
-            Aqui você atende com autonomia, suporte clínico e uma estrutura que respeita o seu ofício.
+            A YNA reconhece o seu trabalho e quer construir esse cuidado com você.
+            Aqui você atende com autonomia, responsabilidade ética, suporte clínico e uma estrutura que respeita o seu ofício.
           </p>
 
           <div className="mt-8 flex flex-col gap-3">

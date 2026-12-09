@@ -46,7 +46,7 @@ interface ProContextValue {
   /** Entrevista agendada pela YNA (data, hora e link), mostrada no andamento. */
   entrevista: EntrevistaPro | null
   setEntrevista: (e: EntrevistaPro | null) => void
-  /** Quando o cadastro foi enviado (prazo de análise de 3 dias úteis). */
+  /** Quando o cadastro foi enviado (prazo de análise, SLA_ANALISE_DIAS_UTEIS). */
   enviadoEm: string | null
   setEnviadoEm: (d: string | null) => void
   /** Aprovado sem empresa: até quando pode enviá-la. */

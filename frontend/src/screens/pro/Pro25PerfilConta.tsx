@@ -73,7 +73,7 @@ export function Pro25PerfilConta() {
           <Icon icon="ph:user-circle-bold" width={20} className="shrink-0 text-primary dark:text-primary-300" aria-hidden />
           <div className="flex-1">
             <p className="font-heading text-sm font-semibold text-ink">Editar perfil profissional</p>
-            <p className="text-[13px] text-ink-secondary">Bio, abordagem, vídeo, agenda — o que os beneficiários veem</p>
+            <p className="text-[13px] text-ink-secondary">O que os beneficiários veem: bio, abordagem, vídeo e agenda</p>
           </div>
           <Icon icon="ph:caret-right-bold" width={14} className="shrink-0 text-ink-secondary" aria-hidden />
         </button>

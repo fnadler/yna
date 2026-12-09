@@ -22,7 +22,7 @@ const SEM_VINCULOS: MngTipoVinculos = { ativos: 0, emAnalise: 0, outros: 0, bene
 
 const novoTipo = (): MngTipoComVinculos => ({
   id: '', nome: '', descricao: '', area: 'mente', status: 'rascunho', exigeConselho: true, conselho: '',
-  duracaoMin: 50, horasMinSemana: 0, graduacoesAceitas: [], campos: [], triagem: [], vinculos: SEM_VINCULOS,
+  duracaoMin: 50, horasMinSemana: 0, horasMaxDia: 10, graduacoesAceitas: [], campos: [], triagem: [], vinculos: SEM_VINCULOS,
 })
 
 /** Campos que só mudam por ação de situação (com confirmação e auditoria) — fora do "há alterações". */
@@ -413,6 +413,7 @@ function ResumoCriado({ criado, onAtualizado, onConcluir }: { criado: MngTipoCom
         <Resumo label="Área" value={AREA_LABEL[criado.area]} />
         <Resumo label="Duração do atendimento" value={`${criado.duracaoMin} min`} />
         <Resumo label="Mínimo semanal" value={`${criado.horasMinSemana} h`} />
+        <Resumo label="Máximo por dia" value={`${criado.horasMaxDia} atendimentos`} />
         <Resumo label="Conselho" value={criado.exigeConselho ? criado.conselho : 'Não exige'} />
         <Resumo label="Graduações aceitas" value={nomesGraduacoes(criado.graduacoesAceitas).join(', ')} />
         <Resumo label="Campos específicos" value={String(criado.campos.length)} />
@@ -482,6 +483,17 @@ function EtapaIdentificacao({ t, set, base, afetados }: PropsEtapa) {
       </Campo>
       {afetados > 0 && t.horasMinSemana > base.horasMinSemana && (
         <AvisoEdicao>Quem já está habilitado continua atendendo. O novo mínimo vale para os próximos cadastros.</AvisoEdicao>
+      )}
+      <Campo label="Máximo de atendimentos por dia" ajuda="Quantos horários o profissional pode marcar em um mesmo dia. Acima do mínimo semanal, ele marca quantos horários quiser na semana, respeitando este limite diário.">
+        {(p) => (
+          <div className="flex items-center gap-2">
+            <div className="w-28"><input {...p} type="number" min={1} max={15} step={1} className={inputCls} value={t.horasMaxDia || ''} onChange={(e) => set({ horasMaxDia: Number(e.target.value) })} /></div>
+            <span className="text-sm text-ink-secondary">por dia</span>
+          </div>
+        )}
+      </Campo>
+      {afetados > 0 && t.horasMaxDia > 0 && t.horasMaxDia < base.horasMaxDia && (
+        <AvisoEdicao>Quem já tem mais horários num dia mantém a agenda atual. O novo limite vale para as próximas alterações.</AvisoEdicao>
       )}
     </div>
   )

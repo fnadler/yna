@@ -82,7 +82,7 @@ export function Pro00BemVindo() {
             O seu ofício, com<br />o respaldo que ele <span className="font-extrabold bg-yna-gradient-button bg-clip-text text-transparent">merece.</span>
           </h1>
           <p className="mb-6 max-w-sm text-[15px] leading-relaxed text-ink-secondary animate-yna-slide-up animate-yna-delay-400">
-            Autonomia para atender, suporte clínico da YNA e uma estrutura que respeita o seu trabalho.
+            Autonomia para atender, responsabilidade ética, suporte clínico da YNA e uma estrutura que respeita o seu trabalho.
           </p>
           <button
             onClick={() => navigate('/pro/apresentacao/1')}
@@ -118,7 +118,7 @@ export function Pro00BemVindo() {
               O seu ofício, com<br />o respaldo que ele <span className="font-extrabold bg-yna-gradient-button bg-clip-text text-transparent">merece.</span>
             </h1>
             <p className="mb-10 max-w-sm text-[16px] leading-relaxed text-ink-secondary animate-yna-slide-up animate-yna-delay-400">
-              Autonomia para atender, suporte clínico da YNA e uma estrutura que respeita o seu trabalho.
+              Autonomia para atender, responsabilidade ética, suporte clínico da YNA e uma estrutura que respeita o seu trabalho.
             </p>
 
             <div className="flex items-center gap-6 animate-yna-slide-up animate-yna-delay-550">

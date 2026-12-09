@@ -5,7 +5,7 @@ import { Modal } from '../../components/Modal'
 import { CamposTipoEditor, CampoTipoInput, perfilValido } from '../../components/CamposTipo'
 import { GradeDisponibilidade, totalSlots } from '../../components/GradeDisponibilidade'
 import { VideoApresentacao } from '../../components/VideoApresentacao'
-import { PRO_IDIOMAS, PRO_NIVEIS_IDIOMA, PRO_DIAS_SEMANA } from '../../data/proMock'
+import { PRO_IDIOMAS, PRO_LIBRAS, PRO_NIVEIS_IDIOMA, PRO_DIAS_SEMANA } from '../../data/proMock'
 import { camposApresentacao, tipoProfissionalAtivo } from '../../data/tiposProfissional'
 import { BANCOS, rotuloBanco } from '../../data/bancos'
 import type { ProCadastro, ProDiaDisponibilidade, ProIdioma } from '../../types'
@@ -17,8 +17,8 @@ import type { ProCadastro, ProDiaDisponibilidade, ProIdioma } from '../../types'
 const inputCls = 'w-full rounded border-[1.5px] border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary'
 type Atualizar = (patch: Partial<ProCadastro>) => void
 
-/* ── Perfil público (apresentação, Instagram e idiomas) ── */
-export const perfilPublicoOk = (c: ProCadastro) => perfilValido(camposApresentacao(tipoProfissionalAtivo), c.perfil)
+/* ── Perfil público (apresentação, Instagram, Libras e idiomas) ── */
+export const perfilPublicoOk = (c: ProCadastro) => perfilValido(camposApresentacao(tipoProfissionalAtivo), c.perfil) && !!c.libras
   // Idioma adicionado precisa estar completo.
   && c.idiomas.every((i) => i.idioma && i.nivel)
 export function PerfilPublico({ cadastro: c, atualizar }: { cadastro: ProCadastro; atualizar: Atualizar }) {
@@ -28,6 +28,22 @@ export function PerfilPublico({ cadastro: c, atualizar }: { cadastro: ProCadastr
     <div className="flex flex-col gap-5">
       <CamposTipoEditor campos={camposApresentacao(tipoProfissionalAtivo)} perfil={c.perfil} onChange={setPerfil} />
       <Campo label="Instagram (opcional)"><input className={inputCls} value={c.instagram} onChange={(e) => atualizar({ instagram: e.target.value })} placeholder="@seuperfil" /></Campo>
+      {/* Libras — pergunta própria (obrigatória), antes dos outros idiomas. */}
+      <fieldset>
+        <legend className="mb-1.5 text-[13px] font-semibold text-ink">Você é fluente em Libras? Ou aceita atender o paciente com intérprete?</legend>
+        <div className="flex flex-col gap-2">
+          {PRO_LIBRAS.map((o) => {
+            const on = c.libras === o.v
+            return (
+              <button key={o.v} type="button" role="radio" aria-checked={on} onClick={() => atualizar({ libras: o.v })}
+                className={`flex items-center gap-3 rounded-lg border-[1.5px] px-3.5 py-2.5 text-left text-[13.5px] transition-colors ${on ? 'border-primary bg-primary-50 text-ink' : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink'}`}>
+                <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] ${on ? 'border-primary' : 'border-border-strong'}`}>{on && <span className="h-2 w-2 rounded-full bg-primary" />}</span>
+                {o.l}
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
       {/* Idiomas — mesmo padrão das especializações: vazio → "Adicionar" abre um item para preencher. */}
       <div>
         <div className="mb-2 flex items-center justify-between">
@@ -64,7 +80,7 @@ export function PerfilPublico({ cadastro: c, atualizar }: { cadastro: ProCadastr
 /* ── Disponibilidade (só atendimento; precisa do mínimo semanal do tipo) ── */
 type Grade = Record<string, ProDiaDisponibilidade>
 export const disponibilidadeOk = (g: Grade) =>
-  totalSlots(g) >= Math.max(1, tipoProfissionalAtivo.horasMinSemana) && PRO_DIAS_SEMANA.every((x) => !g[x]?.active || g[x].times.length > 0)
+  totalSlots(g) >= Math.max(1, tipoProfissionalAtivo.horasMinSemana) && PRO_DIAS_SEMANA.every((x) => !g[x]?.active || (g[x].times.length > 0 && g[x].times.length <= tipoProfissionalAtivo.horasMaxDia))
 export function Disponibilidade({ value, onChange }: { value: Grade; onChange: (g: Grade) => void }) {
   const min = tipoProfissionalAtivo.horasMinSemana
   const total = totalSlots(value)
@@ -73,7 +89,7 @@ export function Disponibilidade({ value, onChange }: { value: Grade; onChange: (
   const erroMinimo = total > 0 && total < min
   return (
     <div>
-      <GradeDisponibilidade minimoHoras={min} value={value} onChange={onChange} />
+      <GradeDisponibilidade minimoHoras={min} maximoDia={tipoProfissionalAtivo.horasMaxDia} value={value} onChange={onChange} />
       {erroMinimo && (
         <Alerta>A disponibilidade mínima para {tipoProfissionalAtivo.nome.toLowerCase()}s é de {min} horas por semana. Marque mais {min - total} {min - total === 1 ? 'horário' : 'horários'} para continuar.</Alerta>
       )}
@@ -98,9 +114,9 @@ const ORIENTACOES_VIDEO = [
   { icon: 'ph:armchair-bold', t: 'Cenário', d: 'Fundo neutro e organizado, sem barulho.' },
   { icon: 'ph:timer-bold', t: 'Duração', d: 'Entre 1 minuto e 1 minuto e meio.' },
 ]
-const ROTEIRO_VIDEO = ['Seu nome e formação', 'Suas áreas de atuação e abordagem', 'Como são as suas sessões', 'Uma mensagem de acolhimento para quem procura ajuda']
+const ROTEIRO_VIDEO = ['Seu nome e formação', 'Suas áreas de saber e abordagem', 'Como são as suas sessões (qual metodologia você usa?)', 'Uma mensagem de acolhimento para quem procura ajuda']
 
-export function GravarVideo({ cadastro, atualizar }: { cadastro: ProCadastro; atualizar: Atualizar }) {
+export function GravarVideo({ cadastro, atualizar, semAvisoDepois }: { cadastro: ProCadastro; atualizar: Atualizar; semAvisoDepois?: boolean }) {
   const [modelo, setModelo] = useState(false)
   return (
     <div>
@@ -129,7 +145,12 @@ export function GravarVideo({ cadastro, atualizar }: { cadastro: ProCadastro; at
       <div className="mt-5">
         <VideoApresentacao valor={cadastro.videoApresentacao} onChange={(v) => atualizar({ videoApresentacao: v })} />
       </div>
-      {!cadastro.videoApresentacao && <p className="mt-2 text-center text-[12px] text-ink-muted">Envie o vídeo para continuar. A equipe da YNA confere antes de publicar no seu perfil.</p>}
+      {!cadastro.videoApresentacao && !semAvisoDepois && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg bg-surface-2/60 px-3.5 py-2.5 text-left text-[12.5px] leading-snug text-ink-secondary">
+          <Icon icon="ph:clock-bold" width={15} className="mt-px shrink-0 text-primary dark:text-primary-300" aria-hidden />
+          <span>Não dá para gravar agora? Pode continuar e enviar o vídeo depois, pela sua conta. O cadastro segue para análise sem ele, mas o seu perfil só aparece para os beneficiários depois que a YNA conferir o vídeo.</span>
+        </p>
+      )}
       <VideoModelo open={modelo} onClose={() => setModelo(false)} />
     </div>
   )
@@ -138,7 +159,7 @@ export function GravarVideo({ cadastro, atualizar }: { cadastro: ProCadastro; at
 /** Vídeo de exemplo (no protótipo, uma prévia ilustrativa com o roteiro marcado no tempo). */
 function VideoModelo({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tocando, setTocando] = useState(false)
-  const marcas = [['0:00', 'Nome e formação'], ['0:15', 'Áreas de atuação e abordagem'], ['0:40', 'Como são as sessões'], ['1:05', 'Mensagem de acolhimento']]
+  const marcas = [['0:00', 'Nome e formação'], ['0:15', 'Áreas de saber e abordagem'], ['0:40', 'Como são as sessões e a metodologia'], ['1:05', 'Mensagem de acolhimento']]
   return (
     <Modal open={open} title="Vídeo de exemplo" onClose={() => { setTocando(false); onClose() }} size="lg">
       <div className="flex flex-col gap-4">

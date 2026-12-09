@@ -189,7 +189,7 @@ export function Pro11AgendaContent({ onClose, hideBloqueios = false, hideSave = 
           <p className="mb-3 text-[13px] text-ink-secondary">Dias e horários em que você fica disponível para emergências.</p>
           <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-[12.5px] text-ink-secondary">
             <Icon icon="ph:info-bold" width={15} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
-            Os horários do seu atendimento regular ficam indisponíveis para plantão — não podem coincidir.
+            Os horários do seu atendimento regular ficam indisponíveis para plantão, porque os dois não podem coincidir.
           </div>
           <DiaGrid state={plantao} onToggleDia={togglePlantaoDia} onToggleTime={togglePlantaoTime} isDisabled={atende} />
         </section>

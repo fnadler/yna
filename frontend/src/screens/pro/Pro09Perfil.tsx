@@ -135,7 +135,7 @@ export function Pro09Perfil() {
             <Chips options={LINHAS_TEORICAS} selected={profile.linhasTeoricas} onToggle={(v) => toggle('linhasTeoricas', v)} />
           </Section>
 
-          <Section id="areas" title="Áreas de atuação">
+          <Section id="areas" title="Áreas de saber">
             <Chips options={AREAS_ATUACAO} selected={profile.areasAtuacao} onToggle={(v) => toggle('areasAtuacao', v)} />
           </Section>
 

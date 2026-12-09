@@ -17,7 +17,7 @@ import { comFase, empresaDepois, mngProfissionalService, VERIF_ITEM_LABEL } from
 import { PROF_STATUS_LABEL, PROF_STATUS_TONE, mngTiposProfissional } from '../../data/mngMock'
 import { CamposTipoView, CampoTipoValor } from '../../components/CamposTipo'
 import { camposApresentacao, camposAtuacao, camposDiplomaExtra, diplomaDoExterior, rotuloDiploma, camposDocumentoIdentidade, camposExperiencia, camposGraduacao, camposHabilitacao, camposIdentidade, declaracoesCadastro, diplomaTemVerso, documentoTemVerso } from '../../data/tiposProfissional'
-import { PRO_DIAS_SEMANA } from '../../data/proMock'
+import { PRO_DIAS_SEMANA, rotuloLibras } from '../../data/proMock'
 import { totalSlots } from '../../components/GradeDisponibilidade'
 import type { GrupoVerif, MngCampoCadastro, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, PendenciaSecao, Professional } from '../../types'
 import { PendenciaCampo } from './PendenciasCadastro'
@@ -250,7 +250,7 @@ const periodo = (ini: string, fim: string, andamento: boolean) => `${fmtMesAno(i
 /** Campo de arquivo → seção e documento no visualizador de conferência. */
 const DOC_DO_CAMPO: Record<string, [MngVerifItem, string]> = {
   'id-documento': ['identidade', 'doc-frente'], 'id-documento-verso': ['identidade', 'doc-verso'], 'id-selfie': ['identidade', 'selfie'], 'foto-perfil': ['identidade', 'foto-perfil'],
-  'conselho-certidao': ['habilitacao', 'certidao'], 'grad-diploma': ['habilitacao', 'diploma-frente'], 'grad-diploma-verso': ['habilitacao', 'diploma-verso'], 'grad-revalidacao': ['habilitacao', 'revalidacao'],
+  'conselho-carteira': ['habilitacao', 'carteira'], 'conselho-certidao': ['habilitacao', 'certidao'], 'grad-diploma': ['habilitacao', 'diploma-frente'], 'grad-diploma-verso': ['habilitacao', 'diploma-verso'], 'grad-revalidacao': ['habilitacao', 'revalidacao'],
   'exp-curriculo': ['experiencia', 'curriculo'],
 }
 
@@ -433,6 +433,10 @@ function SecoesPerfil({ d, editavel, onVerificar, onMudou, onAbrirVideo }: { d: 
             <p className="break-words text-[13.5px] text-ink">{c.instagram || '—'}</p>
           </PendenciaCampo>
           <div>
+            <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-muted">Libras</p>
+            <p className="text-[13.5px] text-ink">{rotuloLibras(c.libras)}</p>
+          </div>
+          <div>
             <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-muted">Idiomas</p>
             <div className="flex flex-wrap gap-1.5">{c.idiomas.length ? c.idiomas.map((i) => <span key={i.id} className="rounded-pill bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-secondary">{i.idioma} · {i.nivel}</span>) : <span className="text-[13px] text-ink-muted">—</span>}</div>
           </div>
@@ -477,7 +481,7 @@ function SecoesPerfil({ d, editavel, onVerificar, onMudou, onAbrirVideo }: { d: 
       </Secao>
 
       {/* Vídeo de apresentação */}
-      <Secao id={ancoraItem('video')} rodape={verif('video')} acao={video && onAbrirVideo ? (
+      <Secao id={ancoraItem('video')} rodape={video ? verif('video') : undefined} acao={video && onAbrirVideo ? (
         <button type="button" onClick={onAbrirVideo} className="inline-flex items-center gap-1.5 rounded-pill border border-primary/40 px-3 py-1 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary-50 dark:text-primary-300">
           <Icon icon="ph:arrows-out-bold" width={14} aria-hidden /> Conferir em tela cheia
         </button>
@@ -493,7 +497,7 @@ function SecoesPerfil({ d, editavel, onVerificar, onMudou, onAbrirVideo }: { d: 
                 {video.duracao !== undefined && <span className="font-mono">{Math.floor(video.duracao / 60)}:{String(Math.round(video.duracao % 60)).padStart(2, '0')}</span>}
               </span>
             </button>
-          ) : <p className="text-[13px] text-ink-muted">Não enviado.</p>}
+          ) : <p className="flex items-start gap-2 rounded-lg bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-ink"><Icon icon="ph:clock-bold" width={16} className="mt-px shrink-0" aria-hidden /><span>O profissional escolheu enviar o vídeo depois. O cadastro pode ser aprovado sem ele, mas o perfil só aparece para os beneficiários depois que o vídeo for enviado e conferido.</span></p>}
         </PendenciaCampo>
       </Secao>
     </>

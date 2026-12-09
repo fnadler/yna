@@ -37,11 +37,11 @@ export const somaDiasUteis = (iso: string, n: number) => {
   return d
 }
 /** Prazo da YNA para analisar o cadastro enviado (ou os ajustes recebidos). */
-export const SLA_ANALISE_DIAS_UTEIS = 3
+export const SLA_ANALISE_DIAS_UTEIS = 7
 /** Faltas na entrevista: na segunda, a YNA não remarca mais. */
 export const ENTREVISTA_MAX_FALTAS = 2
 /** Canal de ajuda do profissional durante o cadastro. */
-export const CONTATO_YNA = { whatsapp: '(11) 4000-2026', whatsappLink: 'https://wa.me/551140002026', email: 'cadastro@yna.care', horario: 'Segunda a sexta, das 9h às 18h' }
+export const CONTATO_YNA = { whatsapp: '(11) 4000-2026', whatsappLink: 'https://wa.me/551140002026', email: 'suporte@yna.care', horario: 'Segunda a sexta, das 9h às 18h' }
 
 export const fmtData = (iso?: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—')
 

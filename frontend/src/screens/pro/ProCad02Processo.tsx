@@ -11,7 +11,7 @@ import { AjudaYna } from '../../components/AjudaYna'
 import { montarEmail } from '../../data/emailsProfissional'
 import { tipoProfissionalAtivo } from '../../data/tiposProfissional'
 import { CadastroExistente, useCadastroExistente } from './CadastroExistente'
-import { ParceiroContabil } from './CadastroPartes'
+import { GravarVideo, ParceiroContabil } from './CadastroPartes'
 
 /* PRO-CAD-02 — Andamento do processo, numa aprovação só: cadastro →
    análise e entrevista (com possíveis ajustes) → habilitado. Quem foi
@@ -28,9 +28,10 @@ type Situacao =
 export function ProCad02Processo() {
   const [phase, setPhase] = useState<'celebrating' | 'leaving' | 'content'>('celebrating')
   const [email, setEmail] = useState(false)
+  const [video, setVideo] = useState(false)
   const navigate = useNavigate()
-  const { cadastro, ajuste, setAjuste, etapa, setEtapa, empresaDepois, setEmpresaDepois, entrevista, setEntrevista, enviadoEm, prazoEmpresa, setPrazoEmpresa, abertura, setAbertura } = usePro()
-  // Prazo da YNA para responder: 3 dias úteis do envio.
+  const { cadastro, updateCadastro, ajuste, setAjuste, etapa, setEtapa, empresaDepois, setEmpresaDepois, entrevista, setEntrevista, enviadoEm, prazoEmpresa, setPrazoEmpresa, abertura, setAbertura } = usePro()
+  // Prazo da YNA para responder: SLA_ANALISE_DIAS_UTEIS dias úteis do envio.
   const respostaAte = somaDiasUteis(enviadoEm ?? HOJE, SLA_ANALISE_DIAS_UTEIS)
   const empresaVencida = etapa === 'empresa-pendente' && !!prazoEmpresa && HOJE > prazoEmpresa
   const existente = useCadastroExistente()
@@ -201,6 +202,17 @@ export function ProCad02Processo() {
               {situacao === 'empresa-expirada' && <Button variant="gradient" size="lg" fullWidth iconLeft="ph:whatsapp-logo-bold" onClick={() => window.open('https://wa.me/551140002026', '_blank')}>Falar com a equipe da YNA</Button>}
               {situacao === 'habilitado' && abertura === 'confirmar' && <Button variant="gradient" size="lg" fullWidth iconRight="ph:arrow-right-bold" onClick={() => navigate('/pro/confirmar-agenda')}>Confirmar minha agenda</Button>}
               {situacao === 'habilitado' && abertura !== 'confirmar' && <Button variant="gradient" size="lg" fullWidth iconRight="ph:arrow-right-bold" onClick={() => navigate('/pro/home')}>Acessar minha conta</Button>}
+              {/* Vídeo deixado para depois: envia daqui. Sem ele, o perfil não vai ao ar. */}
+              {!cadastro.videoApresentacao && situacao !== 'empresa-expirada' && (
+                <div className="mt-3 rounded-lg border border-warning/40 bg-warning-bg p-4 text-left">
+                  <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-ink"><Icon icon="ph:video-camera-bold" width={17} className="text-warning-ink" aria-hidden /> Falta o seu vídeo de apresentação</p>
+                  <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">O seu cadastro segue normalmente, mas o seu perfil só aparece para os beneficiários depois que a YNA conferir o vídeo.</p>
+                  <Button variant="secondary" size="sm" className="mt-3" iconLeft="ph:upload-simple-bold" onClick={() => setVideo(true)}>Enviar o vídeo</Button>
+                </div>
+              )}
+              {cadastro.videoApresentacao && video && (
+                <p role="status" className="mt-3 rounded-lg bg-success-bg px-3.5 py-2.5 text-left text-[12.5px] text-success-ink">Recebemos o seu vídeo. A equipe da YNA confere antes de publicar no seu perfil.</p>
+              )}
               {/* Entrevista agendada: link da chamada e como remarcar. */}
               {entrevista && !entrevista.faltou && (situacao === 'enviado-inicial' || situacao === 'enviado') && (
                 <div className="rounded-lg border border-primary/30 bg-primary-50 p-4 text-left">
@@ -252,6 +264,10 @@ export function ProCad02Processo() {
           </div>
         </div>
       )}
+
+      <Modal open={video && !cadastro.videoApresentacao} title="Vídeo de apresentação" onClose={() => setVideo(false)} size="lg">
+        <div className="text-left"><GravarVideo cadastro={cadastro} atualizar={updateCadastro} semAvisoDepois /></div>
+      </Modal>
 
       <Modal open={email && !!emailAtual} title="E-mail recebido" onClose={() => setEmail(false)} size="lg">
         {emailAtual && <div className="text-left"><EmailPreview email={emailAtual} para={cadastro.email} em={ajuste?.rodada.respondidaEm ?? ajuste?.rodada.enviadaEm} /></div>}

@@ -248,7 +248,7 @@ export function Mng12Profissionais() {
   )
 }
 
-/** Informação da etapa na linha: dias na análise (prazo de 3 dias úteis),
+/** Informação da etapa na linha: dias na análise (prazo de SLA_ANALISE_DIAS_UTEIS dias úteis),
    prazo da empresa ou data de habilitação e confirmação da agenda. */
 function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: Exclude<Aba, 'convidados'>; plataformaAberta: boolean }) {
   const linha = (texto: string, sub?: string, cls = 'text-ink-secondary') => (

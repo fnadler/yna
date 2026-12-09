@@ -24,7 +24,7 @@ export function computeProfileStrength(p: ProProfile): ProfileStrength {
     { key: 'bio', label: 'Bio', peso: 10, done: p.bio.trim().length > 0, href: '/pro/perfil#bio' },
     { key: 'comoTrabalha', label: '"Como trabalha"', peso: 10, done: p.comoTrabalha.trim().length > 0, href: '/pro/perfil#como-trabalha' },
     { key: 'abordagem', label: 'Linha teórica', peso: 15, done: p.linhasTeoricas.length > 0, href: '/pro/perfil#abordagem' },
-    { key: 'areas', label: 'Áreas de atuação', peso: 15, done: p.areasAtuacao.length > 0, href: '/pro/perfil#areas' },
+    { key: 'areas', label: 'Áreas de saber', peso: 15, done: p.areasAtuacao.length > 0, href: '/pro/perfil#areas' },
     { key: 'formacao', label: 'Formação e certificados', peso: 10, done: p.formation.length > 0, href: '/pro/perfil#formacao' },
     { key: 'agenda', label: 'Agenda configurada', peso: 5, done: true, href: '/pro/perfil#agenda' },
   ]

@@ -107,6 +107,7 @@ export const camposHabilitacao = (tipo: TipoConselho): MngCampoCadastro[] => tip
   ? [
       ...camposRegistro(tipo),
       { id: 'conselho-inscricao', label: `Data de inscrição no ${tipo.conselho || 'conselho'}`, tipo: 'date', obrigatorio: true, visibilidade: 'interno' },
+      { id: 'conselho-carteira', label: `Carteira do ${tipo.conselho || 'conselho'} (digitalizada)`, tipo: 'file', obrigatorio: true, visibilidade: 'interno', ajuda: 'Frente e verso da carteira profissional, em imagem ou PDF. Se tiver a carteira digital, envie o PDF.' },
       { id: 'conselho-certidao', label: 'Certidão de regularidade', tipo: 'file', obrigatorio: true, visibilidade: 'interno', ajuda: `Emitida no site do ${tipo.conselho || 'conselho'} nos últimos 30 dias.` },
     ]
   : []
@@ -130,7 +131,7 @@ export const camposApresentacao = (tipo: MngTipoProfissional): MngCampoCadastro[
 
 /** Declarações obrigatórias antes de começar o cadastro (requisitos mínimos). */
 export const declaracoesCadastro = (tipo: Pick<MngTipoProfissional, 'horasMinSemana'>) => [
-  { id: 'dec-horas', texto: `Posso oferecer ao menos ${tipo.horasMinSemana} horas por semana para atendimentos na YNA.` },
+  { id: 'dec-horas', texto: `Posso oferecer ao menos ${tipo.horasMinSemana} horas de atendimento na YNA, ao longo da semana.` },
   { id: 'dec-ambiente', texto: 'Tenho um local reservado e silencioso para atender com sigilo.' },
   { id: 'dec-equipamento', texto: 'Tenho internet estável e computador ou celular com câmera e microfone.' },
   { id: 'dec-entrevista', texto: 'Estou de acordo em fazer uma entrevista com a equipe da YNA.' },
@@ -146,11 +147,11 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
   {
     id: 'psicologo', nome: 'Psicólogo', area: 'mente', status: 'ativo',
     descricao: 'Psicoterapia online para questões emocionais, de relacionamento e de trabalho.',
-    exigeConselho: true, conselho: 'CRP', formatoRegistro: '06/123456', duracaoMin: 50, horasMinSemana: 10,
+    exigeConselho: true, conselho: 'CRP', formatoRegistro: '06/123456', duracaoMin: 50, horasMinSemana: 10, horasMaxDia: 10,
     graduacoesAceitas: ['psicologia'],
     campos: [
       { id: 'c3', label: 'Linhas teóricas', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, maxSelecao: 3, opcoes: ['TCC', 'ACT', 'Psicanálise', 'Gestalt', 'Sistêmica', 'Integrativa', 'Humanista', 'Comportamental', 'Junguiana'] },
-      { id: 'c4', label: 'Áreas de atuação', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', maxSelecao: 6, ajuda: 'Os temas em que você tem mais experiência.', opcoes: AREAS_PSI },
+      { id: 'c4', label: 'Áreas de saber', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', maxSelecao: 6, ajuda: 'Os temas em que você tem mais experiência.', opcoes: AREAS_PSI },
       { id: 'c7', label: 'Público atendido', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', opcoes: PUBLICO },
     ],
     triagem: [
@@ -164,7 +165,7 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
   {
     id: 'nutricionista', nome: 'Nutricionista', area: 'corpo', status: 'rascunho',
     descricao: 'Acompanhamento nutricional online, da reeducação alimentar à nutrição esportiva.',
-    exigeConselho: true, conselho: 'CRN', formatoRegistro: '3/12345', duracaoMin: 60, horasMinSemana: 6,
+    exigeConselho: true, conselho: 'CRN', formatoRegistro: '3/12345', duracaoMin: 60, horasMinSemana: 6, horasMaxDia: 10,
     graduacoesAceitas: ['nutricao'],
     campos: [
       { id: 'n1', label: 'Áreas de atuação', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, opcoes: ['Emagrecimento', 'Nutrição esportiva', 'Nutrição clínica', 'Materno-infantil', 'Comportamento alimentar', 'Vegetarianismo'] },
@@ -175,7 +176,7 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
   {
     id: 'fisioterapeuta', nome: 'Fisioterapeuta', area: 'corpo', status: 'rascunho',
     descricao: '',
-    exigeConselho: true, conselho: 'CREFITO', duracaoMin: 50, horasMinSemana: 6,
+    exigeConselho: true, conselho: 'CREFITO', duracaoMin: 50, horasMinSemana: 6, horasMaxDia: 10,
     graduacoesAceitas: ['fisioterapia'],
     campos: [],
     triagem: [],
@@ -210,6 +211,7 @@ export function pendenciasTipo(t: MngTipoProfissional): PendenciaTipo[] {
   if (t.descricao.trim().length < 10) p.push({ etapa: 'identificacao', texto: 'Descrição para o beneficiário, com ao menos 10 caracteres' })
   if (!(t.duracaoMin > 0)) p.push({ etapa: 'identificacao', texto: 'Duração padrão do atendimento' })
   if (!(t.horasMinSemana > 0)) p.push({ etapa: 'identificacao', texto: 'Mínimo de horas semanais de disponibilidade' })
+  if (!(t.horasMaxDia > 0)) p.push({ etapa: 'identificacao', texto: 'Máximo de atendimentos por dia' })
   if (t.exigeConselho && t.conselho.trim().length < 2) p.push({ etapa: 'conselho', texto: 'Sigla do conselho' })
   if (nomesGraduacoes(t.graduacoesAceitas).length === 0) p.push({ etapa: 'graduacao', texto: 'Vincular ao menos uma graduação' })
   if (t.campos.some((c) => !c.label.trim())) p.push({ etapa: 'campos', texto: 'Dar nome a todos os campos' })

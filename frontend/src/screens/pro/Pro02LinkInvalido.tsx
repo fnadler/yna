@@ -17,7 +17,7 @@ export function Pro02LinkInvalido() {
           Este link não está mais válido
         </h1>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
-          Pode ter expirado ou já ter sido usado. Sem problema — a equipe da YNA reenvia o seu
+          Pode ter expirado ou já ter sido usado. Sem problema: a equipe da YNA reenvia o seu
           acesso rapidamente. É só pedir.
         </p>
 

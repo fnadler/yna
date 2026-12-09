@@ -1,4 +1,4 @@
-import type { ProCadastro, ProDisponibilidade, ProProfile, ProSession, ProntuarioEntry, ProBeneficiarioDetail } from '../types'
+import type { ProCadastro, ProDisponibilidade, ProProfile, ProSession, ProntuarioEntry, ProBeneficiarioDetail, ProLibras } from '../types'
 
 /* Dados mockados do perfil Profissional. Na fase 2: onboarding (convite →
    cadastro → análise → empresa, se faltar), análise no Manager e a área logada com
@@ -31,6 +31,7 @@ export const proCadastroDemo: ProCadastro = {
     'id-selfie': 'selfie.jpg',
     // Habilitação (camposHabilitacao)
     'conselho-inscricao': '2016-03-10',
+    'conselho-carteira': 'carteira-crp.pdf',
     'conselho-certidao': 'certidao-regularidade.pdf',
     // Experiência (camposExperiencia)
     'exp-anos': '6 a 10 anos',
@@ -54,6 +55,7 @@ export const proCadastroDemo: ProCadastro = {
   idiomas: [
     { id: 'i2', idioma: 'Inglês', nivel: 'Avançado' },
   ],
+  libras: 'interprete',
   disponibilidade: {
     atendimento: {
       Seg: { active: true, times: ['09:00', '10:00', '11:00', '14:00', '15:00'] },
@@ -103,7 +105,14 @@ export const disponibilidadeInicial: ProDisponibilidade = {
 /* Opções de selects do cadastro. */
 export const PRO_NIVEIS_FORMACAO = ['Graduação', 'Pós-graduação', 'Especialização', 'Mestrado', 'Doutorado']
 /* Idiomas além do português (todos atendem em português). */
-export const PRO_IDIOMAS = ['Inglês', 'Espanhol', 'Francês', 'Italiano', 'Alemão', 'Libras']
+// Libras tem pergunta própria no perfil (PRO_LIBRAS), fora da lista de idiomas.
+export const PRO_IDIOMAS = ['Inglês', 'Espanhol', 'Francês', 'Italiano', 'Alemão']
+export const PRO_LIBRAS: { v: ProLibras; l: string; curto: string }[] = [
+  { v: 'fluente', l: 'Sim, sou fluente em Libras', curto: 'Fluente em Libras' },
+  { v: 'interprete', l: 'Não sou fluente, mas aceito atender o paciente com intérprete', curto: 'Atende com intérprete de Libras' },
+  { v: 'nao', l: 'Não atendo em Libras', curto: 'Não atende em Libras' },
+]
+export const rotuloLibras = (v?: ProLibras) => PRO_LIBRAS.find((x) => x.v === v)?.curto ?? '—'
 export const PRO_NIVEIS_IDIOMA = ['Básico', 'Intermediário', 'Avançado', 'Fluente', 'Nativo']
 export const PRO_DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 /** Horários de início dos atendimentos, de hora em hora (07h às 21h). */
