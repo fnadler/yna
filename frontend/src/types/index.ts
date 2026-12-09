@@ -858,6 +858,10 @@ export interface ProCadastro {
   libras?: ProLibras
   /** Vídeo de apresentação: arquivo gravado ou enviado. */
   videoApresentacao?: { nome: string; duracao?: number }
+  /** Itens que o profissional marcou como "Enviar depois" (ids de
+     ITENS_ADIAVEIS, ou `cert-<id da formação>`). Ficam pendentes e
+     bloqueiam o envio do cadastro até serem enviados. */
+  adiados?: string[]
 }
 
 export type ProLibras = 'fluente' | 'interprete' | 'nao'

@@ -10,7 +10,8 @@ import { usePro } from '../../contexts/ProContext'
 import { HOJE, SLA_ANALISE_DIAS_UTEIS, fmtData } from '../../data/ajustesCadastro'
 import { ContinuarNoCelular } from '../../components/ContinuarNoCelular'
 import { totalSlots } from '../../components/GradeDisponibilidade'
-import { problemasEtapa } from './validacaoCadastro'
+import { adiado, idCertificado, pendenciasCadastro, problemasEtapa } from './validacaoCadastro'
+import { EnvioDepois } from '../../components/EnvioDepois'
 import { PRO_DIAS_SEMANA, PRO_NIVEIS_FORMACAO, rotuloLibras } from '../../data/proMock'
 import { DadosEmpresa, Disponibilidade, GravarVideo, PerfilPublico } from './CadastroPartes'
 import {
@@ -32,8 +33,8 @@ const HEAD: { tag: string; title: string; desc: string }[] = [
   { tag: 'Experiência', title: 'Sua experiência', desc: 'Conte há quanto tempo você atende e envie o seu currículo e os certificados que tiver.' },
   { tag: 'Atuação', title: 'Como você atende', desc: 'Isso nos ajuda a entender o seu perfil e, depois, a indicar você para as pessoas certas.' },
   { tag: 'Seu perfil', title: 'Monte o seu perfil', desc: 'É o que o beneficiário lê antes de escolher você. Escreva como se estivesse conversando com ele.' },
-  { tag: 'Disponibilidade', title: 'Quando você pode atender', desc: `Escolha os dias e marque, de hora em hora, os horários em que você pode atender. Marque quantos horários quiser: no mínimo ${tipoProfissionalAtivo.horasMinSemana} por semana e no máximo ${tipoProfissionalAtivo.horasMaxDia} por dia. Depois, você muda quando quiser na Agenda.` },
-  { tag: 'Vídeo de apresentação', title: 'Grave o seu vídeo de apresentação', desc: 'É o primeiro contato do beneficiário com você. Pode gravar agora, pela câmera, enviar um vídeo pronto ou deixar para depois.' },
+  { tag: 'Disponibilidade', title: 'Quando você pode atender', desc: `Escolha os dias e marque, de hora em hora, os horários em que você pode atender. Marque quantos horários quiser, com no mínimo ${tipoProfissionalAtivo.horasMinSemana} por semana. Depois, você muda quando quiser na Agenda.` },
+  { tag: 'Vídeo de apresentação', title: 'Grave o seu vídeo de apresentação', desc: 'É o primeiro contato do beneficiário com você. Pode gravar agora, pela câmera, ou enviar um vídeo pronto. Se escolher enviar depois, ele precisa ser enviado antes de você mandar o cadastro para análise.' },
   { tag: 'Empresa e dados bancários', title: 'Sua empresa', desc: 'A YNA contrata profissionais como pessoa jurídica (PJ). Se ainda não tiver empresa, você pode enviar o cadastro e informar a empresa depois.' },
 ]
 const TOTAL = HEAD.length
@@ -76,6 +77,14 @@ export function ProCad01Wizard() {
   const set = (patch: Partial<ProCadastro>) => setF((prev) => ({ ...prev, ...patch }))
   const setPerfil = (id: string, v: string | string[] | undefined) => setF((prev) => ({ ...prev, perfil: { ...prev.perfil, [id]: v ?? '' } }))
   const val = (id: string) => { const v = f.perfil[id]; return typeof v === 'string' && v ? v : undefined }
+  // "Enviar depois": o item vira pendência e bloqueia só o envio final.
+  const adiar = (id: string, on: boolean) => setF((prev) => {
+    const atual = (prev.adiados ?? []).filter((x) => x !== id)
+    return { ...prev, adiados: on ? [...atual, id] : atual }
+  })
+  const depois = (id: string, rotulo: string, enviado: boolean, children: React.ReactNode) => (
+    <EnvioDepois rotulo={rotulo} adiado={adiado(f, id)} enviado={enviado} onAdiar={(on) => adiar(id, on)}>{children}</EnvioDepois>
+  )
 
   const graduacao = camposGraduacao(tipo).filter((c) => c.id !== 'grad-diploma')
   const disp = f.disponibilidade.atendimento
@@ -94,6 +103,8 @@ export function ProCad01Wizard() {
   const problemas = revisao ? [] : problemasEtapa(step, f, tipo)
   const stepOk = problemas.length === 0
   const todasOk = HEAD.every((_, i) => problemasEtapa(i, f, tipo).length === 0)
+  const pendencias = pendenciasCadastro(f, tipo)
+  const podeEnviar = todasOk && pendencias.length === 0
 
   // Salvamento automático: cada alteração fica guardada, com a etapa em que ele está.
   useEffect(() => {
@@ -130,10 +141,33 @@ export function ProCad01Wizard() {
       <FlowCard key="revisao">
         <FlowProgresso passo={TOTAL} total={TOTAL} texto="Revisão" />
         <FlowCabecalho rotulo="Revisão" titulo="Confira o seu cadastro" desc="Abra cada etapa para conferir o que você preencheu. Para mudar algo, use o botão Editar da etapa." />
+        {pendencias.length > 0 && (
+          <div role="alert" className="mb-5 rounded-lg border border-warning/40 bg-warning-bg px-4 py-3.5">
+            <p className="flex items-center gap-2 text-[13.5px] font-semibold text-warning-ink">
+              <Icon icon="ph:clock-countdown-bold" width={17} aria-hidden />
+              {pendencias.length === 1 ? 'Falta 1 item para enviar o cadastro' : `Faltam ${pendencias.length} itens para enviar o cadastro`}
+            </p>
+            <p className="mt-1 pl-[25px] text-[12.5px] leading-snug text-ink">
+              Você marcou estes itens para enviar depois. Eles precisam ser enviados para o cadastro seguir para análise.
+              Se precisar buscar algum documento, pode sair agora: o cadastro fica salvo e você continua de onde parou entrando com o seu e-mail e a sua senha.
+            </p>
+            <ul className="mt-2.5 flex flex-col gap-1.5 pl-[25px]">
+              {pendencias.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface px-3 py-2">
+                  <span className="text-[13px] font-medium text-ink">{x.rotulo}</span>
+                  <button type="button" onClick={() => { adiar(x.id, false); setDeRevisao(true); setStep(x.etapa) }}
+                    className="inline-flex items-center gap-1.5 rounded-pill border-[1.5px] border-primary/40 px-3 py-1 text-[12px] font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-50 dark:text-primary-300">
+                    <Icon icon="ph:upload-simple-bold" width={12} aria-hidden /> Enviar agora
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Revisao f={f} onEditar={(i) => { setDeRevisao(true); setStep(i) }} />
         {!todasOk && <p role="alert" className="mt-4 rounded-lg bg-warning-bg px-3.5 py-2.5 text-[12.5px] text-warning-ink">Há etapas com informações faltando. Abra as marcadas para completar.</p>}
         <Nota icon="ph:clock-bold">Depois do envio, a equipe da YNA analisa o seu cadastro em até {SLA_ANALISE_DIAS_UTEIS} dias úteis e entra em contato para agendar uma entrevista.</Nota>
-        <FlowNav onAnterior={() => setStep(TOTAL - 1)} onProximo={handleNext} proximo="Enviar para análise" proximoIconLeft="ph:paper-plane-tilt-bold" desabilitado={!todasOk} />
+        <FlowNav onAnterior={() => setStep(TOTAL - 1)} onProximo={handleNext} proximo="Enviar para análise" proximoIconLeft="ph:paper-plane-tilt-bold" desabilitado={!podeEnviar} />
       </FlowCard>
     )
   }
@@ -146,7 +180,7 @@ export function ProCad01Wizard() {
         {/* Dados pessoais */}
         {step === 0 && (
           <div className="flex flex-col gap-5">
-            <FotoPerfil valor={val('foto-perfil')} onChange={(v) => setPerfil('foto-perfil', v)} />
+            {depois('foto-perfil', 'Foto de perfil', !!val('foto-perfil'), <FotoPerfil valor={val('foto-perfil')} onChange={(v) => setPerfil('foto-perfil', v)} />)}
             <Grade2 campos={camposConta(tipo)} perfil={f.perfil} onChange={setPerfil} />
           </div>
         )}
@@ -184,7 +218,10 @@ export function ProCad01Wizard() {
             {tipo.exigeConselho && (
               <Bloco titulo={`Registro no ${tipo.conselho}`}>
                 <Grade2 campos={camposHabilitacao(tipo).filter((c) => c.tipo !== 'file')} perfil={f.perfil} onChange={setPerfil} />
-                <CamposTipoEditor campos={camposHabilitacao(tipo).filter((c) => c.tipo === 'file')} perfil={f.perfil} onChange={setPerfil} />
+                {camposHabilitacao(tipo).filter((c) => c.tipo === 'file').map((c) => (
+                  <div key={c.id}>{depois(c.id, c.id === 'conselho-carteira' ? `Carteira do ${tipo.conselho}` : c.label, !!val(c.id),
+                    <CampoTipoInput c={c} valor={f.perfil[c.id]} onChange={(v) => setPerfil(c.id, v)} />)}</div>
+                ))}
               </Bloco>
             )}
             <Bloco titulo="Graduação">
@@ -195,7 +232,7 @@ export function ProCad01Wizard() {
         )}
 
         {/* Diploma — impresso (frente e verso, com foto) ou digital (PDF) */}
-        {step === 4 && (
+        {step === 4 && depois('diploma', 'Diploma', !!val('grad-diploma'), (
           <div className="flex flex-col gap-5">
             {/* Como enviar: foto (impresso) ou arquivo (digital ou impresso digitalizado).
                Impresso sempre pede frente e verso: o registro do diploma fica no verso. */}
@@ -259,12 +296,17 @@ export function ProCad01Wizard() {
               </>
             )}
           </div>
-        )}
+        ))}
 
         {/* Experiência */}
         {step === 5 && (
           <div className="flex flex-col gap-7">
-            <CamposTipoEditor campos={camposExperiencia()} perfil={f.perfil} onChange={setPerfil} />
+            <div className="flex flex-col gap-5">
+              <CamposTipoEditor campos={camposExperiencia().filter((c) => c.tipo !== 'file')} perfil={f.perfil} onChange={setPerfil} />
+              {camposExperiencia().filter((c) => c.tipo === 'file').map((c) => (
+                <div key={c.id}>{depois(c.id, c.label, !!val(c.id), <CampoTipoInput c={c} valor={f.perfil[c.id]} onChange={(v) => setPerfil(c.id, v)} />)}</div>
+              ))}
+            </div>
             <ListaGrupo
               titulo="Pós-graduações e especializações (opcional)"
               itens={f.formacoes}
@@ -289,7 +331,8 @@ export function ProCad01Wizard() {
                     <Periodo inicio={item.inicio} fim={item.fim} emAndamento={item.emAndamento} onChange={(p) => up(p.emAndamento ? { ...p, comprovante: undefined } : p)} />
                     {!item.emAndamento && (
                       <div className="mt-3">
-                        <CampoTipoInput c={{ id: `comp-${item.id}`, label: 'Certificado de conclusão', tipo: 'file', obrigatorio: true, visibilidade: 'interno' }} valor={item.comprovante} onChange={(v) => up({ comprovante: (v as string) || undefined })} />
+                        {depois(idCertificado(item.id), 'Certificado de conclusão', !!item.comprovante,
+                          <CampoTipoInput c={{ id: `comp-${item.id}`, label: 'Certificado de conclusão', tipo: 'file', obrigatorio: true, visibilidade: 'interno' }} valor={item.comprovante} onChange={(v) => up({ comprovante: (v as string) || undefined })} />)}
                       </div>
                     )}
                   </>
@@ -312,7 +355,7 @@ export function ProCad01Wizard() {
         {step === 9 && (
           <div className="flex flex-col gap-5">
             <ContinuarNoCelular etapa={step} telefone={f.telefone} />
-            <GravarVideo cadastro={f} atualizar={set} />
+            {depois('video', 'Vídeo de apresentação', !!f.videoApresentacao, <GravarVideo cadastro={f} atualizar={set} />)}
           </div>
         )}
 
@@ -353,10 +396,11 @@ function Revisao({ f, onEditar }: { f: ProCadastro; onEditar: (etapa: number) =>
     v('c3') || v('c4'),
     ['Apresentação e "Como você trabalha"', f.libras ? rotuloLibras(f.libras) : '', f.idiomas.length ? `${f.idiomas.length} ${f.idiomas.length === 1 ? 'outro idioma' : 'outros idiomas'}` : ''].filter(Boolean).join(' · '),
     `${totalSlots(g)} horários por semana, em ${dias} ${dias === 1 ? 'dia' : 'dias'}`,
-    f.videoApresentacao ? `${f.videoApresentacao.nome}` : 'Você envia depois, pela sua conta',
+    f.videoApresentacao ? `${f.videoApresentacao.nome}` : '',
     f.temCnpj ? `${f.razaoSocial} · CNPJ ${f.cnpj}` : f.temCnpj === false ? 'Sem empresa: você informa depois da aprovação' : '',
   ]
   const problemas = HEAD.map((_, i) => problemasEtapa(i, f, tipo))
+  const pendentes = HEAD.map((_, i) => pendenciasCadastro(f, tipo).filter((x) => x.etapa === i).map((x) => x.rotulo))
   // Abre de início as etapas com algo faltando; as completas ficam fechadas.
   const [abertas, setAbertas] = useState<Set<number>>(() => new Set(problemas.flatMap((x, i) => (x.length ? [i] : []))))
   const alternar = (i: number) => setAbertas((prev) => { const n = new Set(prev); if (n.has(i)) n.delete(i); else n.add(i); return n })
@@ -365,16 +409,17 @@ function Revisao({ f, onEditar }: { f: ProCadastro; onEditar: (etapa: number) =>
     <ol className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border">
       {HEAD.map((h, i) => {
         const ok = problemas[i].length === 0
+        const pendente = ok && pendentes[i].length > 0
         const aberta = abertas.has(i)
         const painel = `revisao-etapa-${i}`
         return (
           <li key={h.tag}>
             <button type="button" aria-expanded={aberta} aria-controls={painel} onClick={() => alternar(i)}
               className={`flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-surface-hover ${aberta ? 'bg-surface-2/50' : ''}`}>
-              <Icon icon={ok ? 'ph:check-circle-fill' : 'ph:warning-circle-fill'} width={19} className={`shrink-0 ${ok ? 'text-success' : 'text-warning'}`} aria-hidden />
+              <Icon icon={pendente ? 'ph:clock-countdown-fill' : ok ? 'ph:check-circle-fill' : 'ph:warning-circle-fill'} width={19} className={`shrink-0 ${ok && !pendente ? 'text-success' : 'text-warning'}`} aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13.5px] font-semibold text-ink"><span className="mr-1.5 font-mono text-[11.5px] font-normal text-ink-muted">{i + 1}.</span>{h.tag}</span>
-                <span className={`block truncate text-[12.5px] ${ok ? 'text-ink-secondary' : 'text-warning-ink'}`}>{ok ? (resumo[i] || 'Preenchido') : 'Falta completar'}</span>
+                <span className={`block truncate text-[12.5px] ${ok && !pendente ? 'text-ink-secondary' : 'text-warning-ink'}`}>{pendente ? `Envio pendente: ${pendentes[i].join(', ')}` : ok ? (resumo[i] || 'Preenchido') : 'Falta completar'}</span>
               </span>
               <Icon icon="ph:caret-down-bold" width={14} className={`shrink-0 text-ink-muted transition-transform ${aberta ? 'rotate-180' : ''}`} aria-hidden />
             </button>
@@ -492,7 +537,7 @@ function DadosEtapa({ i, f }: { i: number; f: ProCadastro }) {
     const vid = f.videoApresentacao
     return vid
       ? <p className="flex items-center gap-2 text-[13px] text-ink"><Icon icon="ph:video-bold" width={16} className="text-primary dark:text-primary-300" aria-hidden />{vid.nome}{vid.duracao ? <span className="text-ink-muted">· {Math.floor(vid.duracao / 60)}:{String(Math.round(vid.duracao % 60)).padStart(2, '0')}</span> : null}</p>
-      : <p className="text-[13px] text-ink-secondary">Você vai enviar o vídeo depois, pela sua conta. O seu perfil só aparece para os beneficiários depois que a YNA conferir o vídeo.</p>
+      : <p className="text-[13px] text-warning-ink">Envio pendente. O vídeo precisa ser enviado para o cadastro seguir para análise.</p>
   }
   // Empresa e dados bancários
   if (f.temCnpj === false) return <p className="text-[13px] text-ink-secondary">Você ainda não tem empresa. Informe depois da aprovação, pela sua conta.</p>

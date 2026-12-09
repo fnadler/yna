@@ -484,7 +484,7 @@ function EtapaIdentificacao({ t, set, base, afetados }: PropsEtapa) {
       {afetados > 0 && t.horasMinSemana > base.horasMinSemana && (
         <AvisoEdicao>Quem já está habilitado continua atendendo. O novo mínimo vale para os próximos cadastros.</AvisoEdicao>
       )}
-      <Campo label="Máximo de atendimentos por dia" ajuda="Quantos horários o profissional pode marcar em um mesmo dia. Acima do mínimo semanal, ele marca quantos horários quiser na semana, respeitando este limite diário.">
+      <Campo label="Máximo de atendimentos por dia" ajuda="Quantos atendimentos podem ser agendados com o profissional em um mesmo dia. Ele pode abrir mais horários na agenda: o limite vale na hora do agendamento.">
         {(p) => (
           <div className="flex items-center gap-2">
             <div className="w-28"><input {...p} type="number" min={1} max={15} step={1} className={inputCls} value={t.horasMaxDia || ''} onChange={(e) => set({ horasMaxDia: Number(e.target.value) })} /></div>
@@ -493,7 +493,7 @@ function EtapaIdentificacao({ t, set, base, afetados }: PropsEtapa) {
         )}
       </Campo>
       {afetados > 0 && t.horasMaxDia > 0 && t.horasMaxDia < base.horasMaxDia && (
-        <AvisoEdicao>Quem já tem mais horários num dia mantém a agenda atual. O novo limite vale para as próximas alterações.</AvisoEdicao>
+        <AvisoEdicao>Os atendimentos já agendados continuam valendo. O novo limite vale para os próximos agendamentos.</AvisoEdicao>
       )}
     </div>
   )

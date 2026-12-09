@@ -80,7 +80,7 @@ export function PerfilPublico({ cadastro: c, atualizar }: { cadastro: ProCadastr
 /* ── Disponibilidade (só atendimento; precisa do mínimo semanal do tipo) ── */
 type Grade = Record<string, ProDiaDisponibilidade>
 export const disponibilidadeOk = (g: Grade) =>
-  totalSlots(g) >= Math.max(1, tipoProfissionalAtivo.horasMinSemana) && PRO_DIAS_SEMANA.every((x) => !g[x]?.active || (g[x].times.length > 0 && g[x].times.length <= tipoProfissionalAtivo.horasMaxDia))
+  totalSlots(g) >= Math.max(1, tipoProfissionalAtivo.horasMinSemana) && PRO_DIAS_SEMANA.every((x) => !g[x]?.active || g[x].times.length > 0)
 export function Disponibilidade({ value, onChange }: { value: Grade; onChange: (g: Grade) => void }) {
   const min = tipoProfissionalAtivo.horasMinSemana
   const total = totalSlots(value)
@@ -89,7 +89,7 @@ export function Disponibilidade({ value, onChange }: { value: Grade; onChange: (
   const erroMinimo = total > 0 && total < min
   return (
     <div>
-      <GradeDisponibilidade minimoHoras={min} maximoDia={tipoProfissionalAtivo.horasMaxDia} value={value} onChange={onChange} />
+      <GradeDisponibilidade minimoHoras={min} value={value} onChange={onChange} />
       {erroMinimo && (
         <Alerta>A disponibilidade mínima para {tipoProfissionalAtivo.nome.toLowerCase()}s é de {min} horas por semana. Marque mais {min - total} {min - total === 1 ? 'horário' : 'horários'} para continuar.</Alerta>
       )}
@@ -116,7 +116,7 @@ const ORIENTACOES_VIDEO = [
 ]
 const ROTEIRO_VIDEO = ['Seu nome e formação', 'Suas áreas de saber e abordagem', 'Como são as suas sessões (qual metodologia você usa?)', 'Uma mensagem de acolhimento para quem procura ajuda']
 
-export function GravarVideo({ cadastro, atualizar, semAvisoDepois }: { cadastro: ProCadastro; atualizar: Atualizar; semAvisoDepois?: boolean }) {
+export function GravarVideo({ cadastro, atualizar }: { cadastro: ProCadastro; atualizar: Atualizar }) {
   const [modelo, setModelo] = useState(false)
   return (
     <div>
@@ -145,12 +145,6 @@ export function GravarVideo({ cadastro, atualizar, semAvisoDepois }: { cadastro:
       <div className="mt-5">
         <VideoApresentacao valor={cadastro.videoApresentacao} onChange={(v) => atualizar({ videoApresentacao: v })} />
       </div>
-      {!cadastro.videoApresentacao && !semAvisoDepois && (
-        <p className="mt-3 flex items-start gap-2 rounded-lg bg-surface-2/60 px-3.5 py-2.5 text-left text-[12.5px] leading-snug text-ink-secondary">
-          <Icon icon="ph:clock-bold" width={15} className="mt-px shrink-0 text-primary dark:text-primary-300" aria-hidden />
-          <span>Não dá para gravar agora? Pode continuar e enviar o vídeo depois, pela sua conta. O cadastro segue para análise sem ele, mas o seu perfil só aparece para os beneficiários depois que a YNA conferir o vídeo.</span>
-        </p>
-      )}
       <VideoModelo open={modelo} onClose={() => setModelo(false)} />
     </div>
   )

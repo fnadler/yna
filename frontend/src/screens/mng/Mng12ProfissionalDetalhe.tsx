@@ -497,7 +497,7 @@ function SecoesPerfil({ d, editavel, onVerificar, onMudou, onAbrirVideo }: { d: 
                 {video.duracao !== undefined && <span className="font-mono">{Math.floor(video.duracao / 60)}:{String(Math.round(video.duracao % 60)).padStart(2, '0')}</span>}
               </span>
             </button>
-          ) : <p className="flex items-start gap-2 rounded-lg bg-warning-bg px-3.5 py-2.5 text-[13px] text-warning-ink"><Icon icon="ph:clock-bold" width={16} className="mt-px shrink-0" aria-hidden /><span>O profissional escolheu enviar o vídeo depois. O cadastro pode ser aprovado sem ele, mas o perfil só aparece para os beneficiários depois que o vídeo for enviado e conferido.</span></p>}
+          ) : <p className="text-[13px] text-ink-muted">Nenhum vídeo enviado.</p>}
         </PendenciaCampo>
       </Secao>
     </>

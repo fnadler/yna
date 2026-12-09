@@ -266,7 +266,7 @@ export function ProCad02Processo() {
       )}
 
       <Modal open={video && !cadastro.videoApresentacao} title="Vídeo de apresentação" onClose={() => setVideo(false)} size="lg">
-        <div className="text-left"><GravarVideo cadastro={cadastro} atualizar={updateCadastro} semAvisoDepois /></div>
+        <div className="text-left"><GravarVideo cadastro={cadastro} atualizar={updateCadastro} /></div>
       </Modal>
 
       <Modal open={email && !!emailAtual} title="E-mail recebido" onClose={() => setEmail(false)} size="lg">

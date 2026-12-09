@@ -20,26 +20,21 @@ export const totalSlots = (g: Grade) => PRO_DIAS_SEMANA.reduce((n, d) => n + (g[
 /* Disponibilidade semanal em slots de 1 hora: o profissional liga os dias
    e marca os horários de início dos atendimentos em cada um. Atalhos:
    marcar/limpar um período inteiro e repetir os horários de um dia nos
-   outros dias ativos. Com `maximoDia`, nenhum dia passa desse número de
-   horários (o máximo de atendimentos por dia do tipo de profissional). */
-export function GradeDisponibilidade({ value, onChange, minimoHoras, maximoDia }: { value: Grade; onChange: (g: Grade) => void; minimoHoras?: number; maximoDia?: number }) {
+   outros dias ativos. */
+export function GradeDisponibilidade({ value, onChange, minimoHoras }: { value: Grade; onChange: (g: Grade) => void; minimoHoras?: number }) {
   const dia = (d: string): ProDiaDisponibilidade => value[d] ?? { active: false, times: [] }
   const setDia = (d: string, patch: Partial<ProDiaDisponibilidade>) => onChange({ ...value, [d]: { ...dia(d), ...patch } })
   const ordenar = (ts: string[]) => PRO_HORARIOS.filter((t) => ts.includes(t))
 
-  const cheio = (ts: string[]) => !!maximoDia && ts.length >= maximoDia
   const toggleDia = (d: string) => setDia(d, { active: !dia(d).active })
   const toggleHora = (d: string, t: string) => {
     const ts = dia(d).times
-    if (!ts.includes(t) && cheio(ts)) return
     setDia(d, { times: ts.includes(t) ? ts.filter((x) => x !== t) : ordenar([...ts, t]) })
   }
   const togglePeriodo = (d: string, horas: string[]) => {
     const ts = dia(d).times
     const todos = horas.every((t) => ts.includes(t))
-    // Marcar o período inteiro respeita o máximo do dia: entram só os primeiros horários que cabem.
-    const novos = horas.filter((t) => !ts.includes(t)).slice(0, maximoDia ? Math.max(0, maximoDia - ts.length) : undefined)
-    setDia(d, { times: todos ? ts.filter((t) => !horas.includes(t)) : ordenar([...ts, ...novos]) })
+    setDia(d, { times: todos ? ts.filter((t) => !horas.includes(t)) : ordenar([...ts, ...horas]) })
   }
   const repetir = (origem: string) => {
     const times = dia(origem).times
@@ -88,15 +83,14 @@ export function GradeDisponibilidade({ value, onChange, minimoHoras, maximoDia }
         <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-[13px] text-ink-muted">Selecione os dias em que você pode atender para marcar os horários.</p>
       ) : (
         <div className="flex flex-col gap-3">
-          <p className="text-[12.5px] text-ink-secondary">Marque o horário de início de cada atendimento. Cada horário corresponde a um atendimento de até 1 hora.{maximoDia ? ` Você pode marcar até ${maximoDia} horários por dia.` : ''}</p>
+          <p className="text-[12.5px] text-ink-secondary">Marque o horário de início de cada atendimento. Cada horário corresponde a um atendimento de até 1 hora.</p>
           {ativos.map((d) => {
             const ts = dia(d).times
             return (
               <div key={d} className="rounded-lg border border-border bg-surface p-4">
                 <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="font-heading text-sm font-semibold text-ink">{d}</span>
-                  <span className={`font-mono text-[11.5px] ${ts.length ? 'text-ink-secondary' : 'text-warning-ink'}`}>{ts.length ? `${ts.length}${maximoDia ? ` de ${maximoDia}` : ''} horário(s)` : 'nenhum horário marcado'}</span>
-                  {cheio(ts) && <span className="rounded-pill bg-primary-50 px-2 py-0.5 text-[11px] font-medium text-primary dark:text-primary-300">Máximo do dia</span>}
+                  <span className={`font-mono text-[11.5px] ${ts.length ? 'text-ink-secondary' : 'text-warning-ink'}`}>{ts.length ? `${ts.length} horário(s)` : 'nenhum horário marcado'}</span>
                   {ts.length > 0 && ativos.length > 1 && (
                     <button type="button" onClick={() => repetir(d)} className="ml-auto inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline dark:text-primary-300">
                       <Icon icon="ph:copy-bold" width={13} aria-hidden /> Repetir nos outros dias
@@ -116,11 +110,9 @@ export function GradeDisponibilidade({ value, onChange, minimoHoras, maximoDia }
                         <div className="flex flex-wrap gap-1.5">
                           {horas.map((t) => {
                             const on = ts.includes(t)
-                            const bloqueado = !on && cheio(ts)
                             return (
-                              <button key={t} type="button" onClick={() => toggleHora(d, t)} aria-pressed={on} aria-label={`${d} ${t}`} disabled={bloqueado}
-                                title={bloqueado ? `Máximo de ${maximoDia} horários por dia` : undefined}
-                                className={`rounded-pill border-[1.5px] px-2.5 py-1 font-mono text-[12.5px] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${on ? 'border-primary bg-primary text-white' : 'border-border bg-surface text-ink-secondary hover:border-border-strong'}`}>
+                              <button key={t} type="button" onClick={() => toggleHora(d, t)} aria-pressed={on} aria-label={`${d} ${t}`}
+                                className={`rounded-pill border-[1.5px] px-2.5 py-1 font-mono text-[12.5px] transition-colors ${on ? 'border-primary bg-primary text-white' : 'border-border bg-surface text-ink-secondary hover:border-border-strong'}`}>
                                 {t}
                               </button>
                             )

@@ -11,6 +11,37 @@ import {
    etapa ok. Os textos aparecem para o profissional quando ele tenta
    continuar: dizem o campo e o que fazer, sem jargão. */
 
+/* "Enviar depois": arquivos que nem sempre estão à mão podem ficar
+   pendentes. A etapa deixa de bloquear o avanço, mas o cadastro só vai
+   para análise quando todos forem enviados. Documento e selfie não entram
+   aqui: são feitos na hora. A empresa tem tratamento próprio. */
+export const ITENS_ADIAVEIS: Record<string, { rotulo: string; etapa: number }> = {
+  'foto-perfil': { rotulo: 'Foto de perfil', etapa: 0 },
+  'conselho-carteira': { rotulo: 'Carteira do conselho', etapa: 3 },
+  'conselho-certidao': { rotulo: 'Certidão de regularidade', etapa: 3 },
+  diploma: { rotulo: 'Diploma', etapa: 4 },
+  'exp-curriculo': { rotulo: 'Currículo', etapa: 5 },
+  video: { rotulo: 'Vídeo de apresentação', etapa: 9 },
+}
+export const adiado = (f: ProCadastro, id: string) => !!f.adiados?.includes(id)
+export const idCertificado = (formacaoId: string) => `cert-${formacaoId}`
+
+/** Itens marcados como "Enviar depois" que ainda faltam enviar. */
+export function pendenciasCadastro(f: ProCadastro, tipo: MngTipoProfissional): { id: string; rotulo: string; etapa: number }[] {
+  return (f.adiados ?? []).flatMap((id) => {
+    if (id.startsWith('cert-')) {
+      const x = f.formacoes.find((fo) => idCertificado(fo.id) === id)
+      if (!x || x.emAndamento || x.comprovante) return []
+      return [{ id, rotulo: `Certificado: ${x.curso.trim() || 'especialização'}`, etapa: 5 }]
+    }
+    const item = ITENS_ADIAVEIS[id]
+    if (!item) return []
+    if (id.startsWith('conselho-') && !tipo.exigeConselho) return []
+    const rotulo = id === 'conselho-carteira' ? `Carteira do ${tipo.conselho || 'conselho'}` : item.rotulo
+    return [{ id, rotulo, etapa: item.etapa }]
+  })
+}
+
 const vazio = (v: unknown) => (Array.isArray(v) ? v.length === 0 : !String(v ?? '').trim())
 const faltando = (campos: MngCampoCadastro[], perfil: ProCadastro['perfil']) =>
   campos.filter((c) => c.obrigatorio && vazio(perfil[c.id])).map((c) => `${c.label}: preencha este campo.`)
@@ -24,7 +55,7 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
   const out: string[] = []
   switch (step) {
     case 0: {
-      if (!v('foto-perfil')) out.push('Foto de perfil: envie uma foto sua.')
+      if (!v('foto-perfil') && !adiado(f, 'foto-perfil')) out.push('Foto de perfil: envie uma foto sua.')
       out.push(...faltando(camposConta(tipo), p))
       const nasc = v('id-nascimento')
       if (nasc) {
@@ -47,7 +78,7 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
       if (!v('id-selfie')) out.push('Selfie: tire a foto pela câmera.')
       break
     case 3: {
-      out.push(...faltando([...camposHabilitacao(tipo), ...camposGraduacao(tipo).filter((c) => c.id !== 'grad-diploma')], p))
+      out.push(...faltando([...camposHabilitacao(tipo).filter((c) => !adiado(f, c.id)), ...camposGraduacao(tipo).filter((c) => c.id !== 'grad-diploma')], p))
       const conclusao = v('grad-conclusao'), inscricao = v('conselho-inscricao'), nasc = v('id-nascimento')
       if (conclusao && conclusao > HOJE) out.push('Data de conclusão da graduação: não pode ser uma data futura.')
       else if (conclusao && nasc && anos(nasc, conclusao) < 16) out.push('Data de conclusão da graduação: confira a data, ela fica muito perto da sua data de nascimento.')
@@ -56,6 +87,7 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
       break
     }
     case 4: {
+      if (adiado(f, 'diploma')) break
       const dip = v('grad-diploma-tipo')
       if (!dip) { out.push('Escolha como você vai enviar o diploma.'); break }
       const nome = dip === 'Declaração de conclusão' ? 'Declaração de conclusão' : 'Diploma'
@@ -65,7 +97,7 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
       break
     }
     case 5: {
-      out.push(...faltando(camposExperiencia(), p))
+      out.push(...faltando(camposExperiencia().filter((c) => !adiado(f, c.id)), p))
       f.formacoes.forEach((x, i) => {
         const nome = x.curso.trim() || `Especialização ${i + 1}`
         if (!x.curso.trim() || !x.instituicao.trim() || !x.inicio) out.push(`${nome}: preencha o curso, a instituição e o início.`)
@@ -74,7 +106,7 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
           if (!x.fim) out.push(`${nome}: informe a conclusão ou marque "Em andamento".`)
           else if (x.inicio && x.fim < x.inicio) out.push(`${nome}: a conclusão (${fmtMes(x.fim)}) precisa ser depois do início (${fmtMes(x.inicio)}).`)
           else if (x.fim > mesHoje) out.push(`${nome}: a conclusão está no futuro. Se ainda não terminou, marque "Em andamento".`)
-          if (!x.comprovante) out.push(`${nome}: envie o certificado de conclusão.`)
+          if (!x.comprovante && !adiado(f, idCertificado(x.id))) out.push(`${nome}: envie o certificado de conclusão.`)
         }
       })
       break
@@ -93,11 +125,11 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
       if (total < min) out.push(`Disponibilidade: marque ao menos ${min} horários por semana (você marcou ${total}).`)
       const dia = PRO_DIAS_SEMANA.find((x) => g[x]?.active && !g[x].times.length)
       if (dia) out.push(`Disponibilidade: ${dia} está ligado, mas sem horário. Marque os horários ou desligue o dia.`)
-      const acima = PRO_DIAS_SEMANA.find((x) => g[x]?.active && g[x].times.length > tipo.horasMaxDia)
-      if (acima) out.push(`Disponibilidade: ${acima} tem mais de ${tipo.horasMaxDia} horários. O máximo é de ${tipo.horasMaxDia} atendimentos por dia.`)
       break
     }
-    // 9 — Vídeo de apresentação: pode ser enviado depois, não bloqueia o envio.
+    case 9:
+      if (!f.videoApresentacao && !adiado(f, 'video')) out.push('Vídeo de apresentação: grave ou envie o vídeo, ou escolha enviar depois.')
+      break
     case 10:
       if (f.temCnpj === null) out.push('Diga se você já tem empresa.')
       else if (f.temCnpj) {

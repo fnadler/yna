@@ -18,7 +18,7 @@ const PRECISA = [
   { icon: 'ph:camera-bold', txt: 'Um celular ou computador com câmera, para tirar a selfie e as fotos dos documentos' },
   ...(tipo.exigeConselho ? [{ icon: 'ph:seal-check-bold', txt: `Registro no ${tipo.conselho} e certidão de regularidade` }] : []),
   { icon: 'ph:graduation-cap-bold', txt: 'Diploma (impresso ou digital), currículo e certificados' },
-  { icon: 'ph:video-camera-bold', txt: 'Um lugar silencioso e com boa luz, para gravar um vídeo de apresentação de 1 minuto (se preferir, você envia o vídeo depois)' },
+  { icon: 'ph:video-camera-bold', txt: 'Um lugar silencioso e com boa luz, para gravar um vídeo de apresentação de 1 minuto (se preferir, grave depois, antes de enviar o cadastro)' },
   { icon: 'ph:buildings-bold', txt: 'Se já tiver empresa: cartão CNPJ e os dados da conta bancária dela' },
 ]
 
