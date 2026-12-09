@@ -1,6 +1,6 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Icon } from '@iconify/react'
-import type { MngCampoTipo, MngTipoArea, MngTipoStatus, MngTriagemTipo, MngTriagemUso } from '../../types'
+import type { MngCampoItem, MngCampoTipo, MngTipoArea, MngTipoStatus, MngTriagemTipo, MngTriagemUso } from '../../types'
 
 /* Rótulos e controles de formulário do CRUD de tipos de profissional.
    Regra: todo controle tem rótulo visível fora do campo; o placeholder só
@@ -12,13 +12,15 @@ export const STATUS_TIPO_TONE: Record<MngTipoStatus, 'warning' | 'success' | 'ne
 
 export const CAMPO_TIPO_LABEL: Record<MngCampoTipo, string> = {
   text: 'Texto curto', textarea: 'Texto longo', select: 'Seleção única', multiselect: 'Múltipla seleção',
-  number: 'Número', date: 'Data', boolean: 'Sim ou não', url: 'Link', file: 'Anexo (arquivo)',
+  number: 'Número', date: 'Data', boolean: 'Sim ou não', url: 'Link', file: 'Anexo (arquivo)', hierarquia: 'Itens e subitens',
 }
 export const CAMPO_TIPO_ICON: Record<MngCampoTipo, string> = {
   text: 'ph:text-aa-bold', textarea: 'ph:text-align-left-bold', select: 'ph:radio-button-bold', multiselect: 'ph:check-square-bold',
-  number: 'ph:hash-bold', date: 'ph:calendar-blank-bold', boolean: 'ph:toggle-left-bold', url: 'ph:link-bold', file: 'ph:paperclip-bold',
+  number: 'ph:hash-bold', date: 'ph:calendar-blank-bold', boolean: 'ph:toggle-left-bold', url: 'ph:link-bold', file: 'ph:paperclip-bold', hierarquia: 'ph:tree-structure-bold',
 }
 export const CAMPO_COM_OPCOES: MngCampoTipo[] = ['select', 'multiselect']
+/** Tipos que podem ser usados na triagem (têm opções para o matching). */
+export const CAMPO_VINCULAVEL: MngCampoTipo[] = ['select', 'multiselect', 'hierarquia']
 export const CAMPO_COM_PLACEHOLDER: MngCampoTipo[] = ['text', 'textarea', 'number', 'url']
 
 export const TRIAGEM_TIPO_LABEL: Record<MngTriagemTipo, string> = {
@@ -143,6 +145,90 @@ export function OpcoesEditor({ opcoes, onChange, legenda = 'Opções', fixas = 0
       </ol>
       <button type="button" onClick={() => onChange([...lista, ''])} className="ml-7 mt-2 inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:plus-bold" width={12} aria-hidden /> Adicionar opção</button>
       <p className="ml-7 mt-1 text-[11.5px] text-ink-muted">Dica: Enter adiciona a próxima opção.{fixas > 0 && ' As opções com cadeado já foram escolhidas por profissionais: dá para renomear, não remover.'}</p>
+    </fieldset>
+  )
+}
+
+/** Limpa uma linha colada de uma lista: tira numeração ("1.", "2)") e
+   marcadores de múltipla escolha ("( )", "[ ]", "-", "•"). */
+export const limparLinhaLista = (l: string) =>
+  l.replace(/^\s*(?:\d+\s*[.)-]\s*|\(\s*\)\s*|\[\s*\]\s*|[-•*]\s+)+/, '').trim()
+const linhas = (t: string) => t.split('\n').map(limparLinhaLista).filter(Boolean)
+
+/** Editor do campo "Itens e subitens": cada item tem nome, subitens (um por
+   linha, para colar listas prontas) e pode ser ocultado. `fixas`: itens já
+   marcados por profissionais (os primeiros), que podem ser renomeados ou
+   ocultados, mas não removidos. */
+export function ItensEditor({ itens, onChange, fixas = 0, legenda = 'Itens' }: { itens: MngCampoItem[]; onChange: (v: MngCampoItem[]) => void; fixas?: number; legenda?: string }) {
+  const [aberto, setAberto] = useState<number | null>(null)
+  const [colando, setColando] = useState(false)
+  const [colado, setColado] = useState('')
+  const up = (i: number, p: Partial<MngCampoItem>) => onChange(itens.map((x, j) => (j === i ? { ...x, ...p } : x)))
+  const adicionar = () => { onChange([...itens, { nome: '', subitens: [] }]); setAberto(null) }
+  const colar = () => {
+    const novos = linhas(colado).filter((n) => !itens.some((x) => x.nome.trim() === n)).map((nome) => ({ nome, subitens: [] }))
+    onChange([...itens.filter((x) => x.nome.trim() || x.subitens.length), ...novos])
+    setColado(''); setColando(false)
+  }
+  const btn = 'flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[12px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink'
+  return (
+    <fieldset className="rounded-lg border border-border bg-surface-2 p-3">
+      <legend className="px-1 text-[13px] font-semibold text-ink">{legenda}</legend>
+      {itens.length > 0 && (
+        <ol className="flex flex-col gap-1.5">
+          {itens.map((it, i) => {
+            const nSubs = it.subitens.filter((x) => x.trim()).length
+            const exp = aberto === i
+            return (
+              <li key={i} className={`rounded-lg border border-border bg-surface ${it.oculto ? 'opacity-70' : ''}`}>
+                <div className="flex items-center gap-1.5 p-1.5">
+                  <span className="w-6 shrink-0 text-right font-mono text-[11.5px] text-ink-muted" aria-hidden>{i + 1}.</span>
+                  <input className={inputCls} value={it.nome} aria-label={`Item ${i + 1}`} placeholder="Nome do item" onChange={(e) => up(i, { nome: e.target.value })} />
+                  <button type="button" onClick={() => setAberto(exp ? null : i)} aria-expanded={exp} className={btn} title="Subitens">
+                    <Icon icon="ph:list-bullets-bold" width={14} aria-hidden /><span className="whitespace-nowrap">{nSubs}</span><span className="sr-only">subitens de {it.nome || `item ${i + 1}`}</span>
+                  </button>
+                  <button type="button" onClick={() => up(i, { oculto: !it.oculto })} aria-pressed={!!it.oculto} className={btn}
+                    title={it.oculto ? 'Oculto: não aparece para novos cadastros. Clique para mostrar.' : 'Ocultar este item'}>
+                    <Icon icon={it.oculto ? 'ph:eye-slash-bold' : 'ph:eye-bold'} width={15} aria-hidden /><span className="sr-only">{it.oculto ? 'Mostrar' : 'Ocultar'} {it.nome}</span>
+                  </button>
+                  {i < fixas
+                    ? <span className="flex h-9 w-9 shrink-0 items-center justify-center text-ink-muted" title="Já marcado por profissionais: pode renomear ou ocultar, não remover"><Icon icon="ph:lock-simple-bold" width={13} aria-label="Item em uso, não pode ser removido" /></span>
+                    : <button type="button" onClick={() => { onChange(itens.filter((_, j) => j !== i)); setAberto(null) }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-danger-ink" aria-label={`Remover item ${i + 1}`}><Icon icon="ph:x-bold" width={14} aria-hidden /></button>}
+                </div>
+                {it.oculto && <p className="-mt-1 pb-2 pl-9 text-[11.5px] text-ink-muted">Oculto: não aparece para novos cadastros.</p>}
+                {exp && (
+                  <div className="border-t border-border px-3 pb-3 pt-2.5 pl-9">
+                    <label htmlFor={`subitens-${i}`} className="mb-1 block text-[12.5px] font-semibold text-ink">Subitens de “{it.nome || `item ${i + 1}`}”</label>
+                    <p className="mb-1.5 text-[11.5px] text-ink-muted">Um por linha. Pode colar a lista pronta: a numeração e os parênteses são removidos ao salvar.</p>
+                    <textarea id={`subitens-${i}`} rows={Math.min(10, Math.max(3, it.subitens.length + 1))} className={inputCls} value={it.subitens.join('\n')}
+                      onChange={(e) => up(i, { subitens: e.target.value.split('\n') })} />
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {colando ? (
+        <div className="mt-2">
+          <label htmlFor="colar-itens" className="mb-1 block text-[12.5px] font-semibold text-ink">Colar itens</label>
+          <p className="mb-1.5 text-[11.5px] text-ink-muted">Um item por linha. A numeração é removida.</p>
+          <textarea id="colar-itens" autoFocus rows={6} className={inputCls} value={colado} onChange={(e) => setColado(e.target.value)} />
+          <div className="mt-1.5 flex gap-3">
+            <button type="button" onClick={colar} disabled={!linhas(colado).length} className="text-[12.5px] font-semibold text-primary hover:underline disabled:opacity-40 dark:text-primary-300">Adicionar {linhas(colado).length || ''} {linhas(colado).length === 1 ? 'item' : 'itens'}</button>
+            <button type="button" onClick={() => { setColando(false); setColado('') }} className="text-[12.5px] text-ink-secondary hover:underline">Cancelar</button>
+          </div>
+        </div>
+      ) : (
+        <div className="ml-8 mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <button type="button" onClick={adicionar} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:plus-bold" width={12} aria-hidden /> Adicionar item</button>
+          <button type="button" onClick={() => setColando(true)} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:clipboard-text-bold" width={12} aria-hidden /> Colar lista de itens</button>
+        </div>
+      )}
+      <p className="ml-8 mt-1 text-[11.5px] text-ink-muted">
+        O profissional marca o item e, se quiser, especifica marcando os subitens. Item sem subitem fica só como item.
+        {fixas > 0 && ' Os itens com cadeado já foram marcados por profissionais: dá para renomear ou ocultar, não remover.'}
+      </p>
     </fieldset>
   )
 }

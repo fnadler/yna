@@ -9,7 +9,7 @@ import { mngProfissionalService, type MngGraduacaoUso } from '../../services/mng
 import { camposGraduacao, camposPerfil, nomesGraduacoes } from '../../data/tiposProfissional'
 import type { MngCampoCadastro, MngTipoProfissional, MngTriagemPergunta } from '../../types'
 import {
-  CAMPO_TIPO_LABEL, CAMPO_COM_OPCOES, CAMPO_COM_PLACEHOLDER, Campo, SelectNativo, OpcoesRadio, Marcar, OpcoesEditor, inputCls,
+  CAMPO_TIPO_LABEL, CAMPO_COM_OPCOES, CAMPO_COM_PLACEHOLDER, CAMPO_VINCULAVEL, Campo, SelectNativo, OpcoesRadio, Marcar, OpcoesEditor, ItensEditor, limparLinhaLista, inputCls,
 } from './tipoProfissionalUi'
 
 /** Formulário interno aberto no modal: título do cabeçalho + voltar sem salvar. */
@@ -262,19 +262,30 @@ export function CampoForm({ inicial, novo, perguntas, emUso, onSave, onCancel, o
 }) {
   const [c, setC] = useState(inicial)
   const up = (p: Partial<MngCampoCadastro>) => setC((prev) => ({ ...prev, ...p }))
+  // Ao virar "Itens e subitens", as opções que já existiam viram os itens.
+  const mudarTipo = (tipo: MngCampoCadastro['tipo']) => setC((prev) => ({
+    ...prev, tipo,
+    itens: tipo === 'hierarquia' && !prev.itens?.length ? (prev.opcoes ?? []).filter((o) => o.trim()).map((nome) => ({ nome, subitens: [] })) : prev.itens,
+  }))
   const vinculado = perguntas.length > 0
   const comOpcoes = CAMPO_COM_OPCOES.includes(c.tipo)
+  const hierarquia = c.tipo === 'hierarquia'
   const opcoesValidas = (c.opcoes ?? []).filter((o) => o.trim())
-  const valido = c.label.trim().length >= 2 && (!comOpcoes || opcoesValidas.length >= 2)
+  const itensValidos = (c.itens ?? []).filter((i) => i.nome.trim())
+  const valido = c.label.trim().length >= 2 && (!comOpcoes || opcoesValidas.length >= 2) && (!hierarquia || itensValidos.filter((i) => !i.oculto).length >= 2)
 
   const salvar = () => {
     if (!valido) return
     onSave({
       ...c, label: c.label.trim(), ajuda: c.ajuda?.trim() || undefined,
-      opcoes: comOpcoes ? opcoesValidas.map((o) => o.trim()) : undefined,
+      opcoes: comOpcoes ? opcoesValidas.map((o) => o.trim())
+        : hierarquia ? itensValidos.filter((i) => !i.oculto).map((i) => limparLinhaLista(i.nome)) : undefined,
+      itens: hierarquia
+        ? itensValidos.map((i) => ({ nome: limparLinhaLista(i.nome), subitens: i.subitens.map(limparLinhaLista).filter(Boolean), oculto: i.oculto || undefined }))
+        : undefined,
       placeholder: CAMPO_COM_PLACEHOLDER.includes(c.tipo) ? c.placeholder?.trim() || undefined : undefined,
-      maxSelecao: c.tipo === 'multiselect' && c.maxSelecao ? c.maxSelecao : undefined,
-      filtroManager: comOpcoes || c.tipo === 'boolean' ? c.filtroManager : undefined,
+      maxSelecao: (c.tipo === 'multiselect' || hierarquia) && c.maxSelecao ? c.maxSelecao : undefined,
+      filtroManager: comOpcoes || hierarquia || c.tipo === 'boolean' ? c.filtroManager : undefined,
     })
   }
 
@@ -286,8 +297,8 @@ export function CampoForm({ inicial, novo, perguntas, emUso, onSave, onCancel, o
 
       <Campo label="Tipo de resposta" ajuda={emUso ? 'Profissionais já responderam este campo, por isso o tipo de resposta não muda. Para outro tipo, crie um campo novo.' : vinculado ? 'Este campo é usado na triagem, por isso só pode ser de seleção.' : undefined}>
         {(p) => (
-          <SelectNativo {...p} disabled={!!emUso} value={c.tipo} onChange={(v) => up({ tipo: v as MngCampoCadastro['tipo'] })}
-            opcoes={(Object.keys(CAMPO_TIPO_LABEL) as MngCampoCadastro['tipo'][]).map((k) => ({ v: k, l: CAMPO_TIPO_LABEL[k], disabled: vinculado && !CAMPO_COM_OPCOES.includes(k) }))} />
+          <SelectNativo {...p} disabled={!!emUso} value={c.tipo} onChange={(v) => mudarTipo(v as MngCampoCadastro['tipo'])}
+            opcoes={(Object.keys(CAMPO_TIPO_LABEL) as MngCampoCadastro['tipo'][]).map((k) => ({ v: k, l: CAMPO_TIPO_LABEL[k], disabled: vinculado && !CAMPO_VINCULAVEL.includes(k) }))} />
         )}
       </Campo>
 
@@ -299,6 +310,15 @@ export function CampoForm({ inicial, novo, perguntas, emUso, onSave, onCancel, o
               {(p) => <div className="w-28"><input {...p} type="number" min={1} className={`${inputCls}`} value={c.maxSelecao ?? ''} onChange={(e) => up({ maxSelecao: e.target.value ? Number(e.target.value) : undefined })} /></div>}
             </Campo>
           )}
+        </>
+      )}
+
+      {hierarquia && (
+        <>
+          <ItensEditor itens={c.itens ?? []} onChange={(itens) => up({ itens })} fixas={emUso?.opcoesFixas ?? 0} legenda={vinculado ? 'Itens (os visíveis também são usados na triagem)' : 'Itens'} />
+          <Campo label="Máximo de itens marcados" opcional ajuda="Deixe em branco para não limitar. Os subitens não contam no limite.">
+            {(p) => <div className="w-28"><input {...p} type="number" min={1} className={`${inputCls}`} value={c.maxSelecao ?? ''} onChange={(e) => up({ maxSelecao: e.target.value ? Number(e.target.value) : undefined })} /></div>}
+          </Campo>
         </>
       )}
 
@@ -318,7 +338,7 @@ export function CampoForm({ inicial, novo, perguntas, emUso, onSave, onCancel, o
 
       <div className="flex flex-col gap-3 rounded-lg border border-border p-3.5">
         <Marcar on={c.obrigatorio} onChange={(obrigatorio) => up({ obrigatorio })} label="Obrigatório" desc="O profissional não avança sem preencher." />
-        {(comOpcoes || c.tipo === 'boolean') && (
+        {(comOpcoes || hierarquia || c.tipo === 'boolean') && (
           <Marcar on={!!c.filtroManager} onChange={(filtroManager) => up({ filtroManager })} label="Filtro na lista de profissionais" desc="Aparece como filtro no Manager, na lista deste tipo." />
         )}
       </div>
@@ -331,6 +351,7 @@ export function CampoForm({ inicial, novo, perguntas, emUso, onSave, onCancel, o
       )}
 
       {!valido && c.label.trim().length >= 2 && comOpcoes && <p className="-mt-2 text-[12.5px] text-warning-ink">Para salvar, informe ao menos 2 opções.</p>}
+      {!valido && c.label.trim().length >= 2 && hierarquia && <p className="-mt-2 text-[12.5px] text-warning-ink">Para salvar, informe ao menos 2 itens visíveis.</p>}
       {vinculado && !novo && <p className="-mt-2 text-[12px] text-ink-muted">Para remover este campo, desligue antes as perguntas da triagem que o usam.</p>}
       {emUso && !novo && <p className="-mt-2 text-[12px] text-ink-muted">Se você remover este campo, as respostas que os profissionais já deram ficam guardadas no histórico.</p>}
       <div className="sticky bottom-0 z-10 -mx-5 mt-1 flex flex-col-reverse gap-2 border-t border-border bg-surface px-5 py-4 sm:flex-row sm:items-center lg:-mx-6 lg:px-6 sm:justify-between">

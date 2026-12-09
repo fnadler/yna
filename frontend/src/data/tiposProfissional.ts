@@ -1,4 +1,4 @@
-import type { MngCampoCadastro, MngGraduacao, MngTipoProfissional } from '../types'
+import type { MngCampoCadastro, MngCampoItem, MngGraduacao, MngTipoProfissional } from '../types'
 
 /* Tipos de profissional (§8.5) — módulo neutro, compartilhado pelo Manager
    (CMS), pelo cadastro do profissional e pela triagem do beneficiário, sem
@@ -140,7 +140,32 @@ export const declaracoesCadastro = (tipo: Pick<MngTipoProfissional, 'horasMinSem
 /** Campos do passo "Perfil profissional": comuns + específicos do tipo. */
 export const camposPerfil = (tipo: MngTipoProfissional): MngCampoCadastro[] => [...camposComuns(tipo), ...tipo.campos]
 
-const AREAS_PSI = ['Ansiedade', 'Depressão', 'Estresse', 'Burnout', 'Luto', 'Relacionamentos', 'Transição de carreira', 'Autoestima', 'TDAH', 'Autoconhecimento']
+/** Áreas de saber do psicólogo (lista do cliente, 09/12/2026). Só o item 1
+   tem subitens por enquanto; "Infância e desenvolvimento infantil" fica
+   oculto até a YNA decidir se atende crianças. */
+const AREAS_SABER_PSI: MngCampoItem[] = [
+  { nome: 'Saúde emocional e transtornos psicológicos', subitens: [
+    'Ansiedade e preocupações excessivas', 'Depressão e tristeza persistente', 'Estresse e sobrecarga emocional',
+    'Síndrome do pânico e fobias', 'TOC e comportamentos obsessivos', 'Transtornos de humor e instabilidade emocional',
+    'Regulação emocional', 'Baixa autoestima e insegurança', 'Autoconhecimento e concentração',
+  ] },
+  { nome: 'Relacionamentos e vínculos afetivos', subitens: [] },
+  { nome: 'Sexualidade e questões de gênero', subitens: [] },
+  { nome: 'Trauma, violência e experiências difíceis', subitens: [] },
+  { nome: 'Luto e perdas', subitens: [] },
+  { nome: 'Saúde, adoecimento e qualidade de vida', subitens: [] },
+  { nome: 'Alimentação, corpo e imagem corporal', subitens: [] },
+  { nome: 'Trabalho, carreira e saúde mental', subitens: [] },
+  { nome: 'Desenvolvimento pessoal e projetos de vida', subitens: [] },
+  { nome: 'Comportamentos aditivos e compulsivos', subitens: [] },
+  { nome: 'Neuropsicologia e neurodesenvolvimento', subitens: [] },
+  { nome: 'Psicologia do esporte e alto rendimento', subitens: [] },
+  { nome: 'Infância e desenvolvimento infantil', subitens: [], oculto: true },
+  { nome: 'Adolescência', subitens: [] },
+  { nome: 'Envelhecimento e terceira idade', subitens: [] },
+  { nome: 'Psicologia de casal', subitens: [] },
+  { nome: 'Psicologia da família', subitens: [] },
+]
 const PUBLICO = ['Crianças', 'Adolescentes', 'Adultos', 'Idosos', 'Casais']
 
 export const mngTiposProfissional: MngTipoProfissional[] = [
@@ -151,7 +176,7 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
     graduacoesAceitas: ['psicologia'],
     campos: [
       { id: 'c3', label: 'Linhas teóricas', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, maxSelecao: 3, opcoes: ['TCC', 'ACT', 'Psicanálise', 'Gestalt', 'Sistêmica', 'Integrativa', 'Humanista', 'Comportamental', 'Junguiana'] },
-      { id: 'c4', label: 'Áreas de saber', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', maxSelecao: 6, ajuda: 'Os temas em que você tem mais experiência.', opcoes: AREAS_PSI },
+      { id: 'c4', label: 'Áreas de saber', tipo: 'hierarquia', obrigatorio: true, visibilidade: 'publico', maxSelecao: 6, ajuda: 'Os temas em que você tem mais experiência. Marque a área e, se quiser, especifique os temas dentro dela.', itens: AREAS_SABER_PSI, opcoes: AREAS_SABER_PSI.filter((i) => !i.oculto).map((i) => i.nome) },
       { id: 'c7', label: 'Público atendido', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', opcoes: PUBLICO },
     ],
     triagem: [
@@ -185,12 +210,14 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
 
 /** Tipo que dirige o cadastro do profissional e a triagem no protótipo. */
 export const tipoProfissionalAtivo = mngTiposProfissional.find((t) => t.id === 'psicologo')!
+/** Áreas de saber (itens e subitens) do tipo ativo: também editadas em "Meu perfil". */
+export const campoAreasSaber = tipoProfissionalAtivo.campos.find((c) => c.id === 'c4' && c.tipo === 'hierarquia')
 
 /* ── Regras de ativação ── */
 
 /** Campos que uma pergunta pode usar no matching: comuns + específicos com opções. */
 export const camposVinculaveis = (tipo: MngTipoProfissional): MngCampoCadastro[] =>
-  camposPerfil(tipo).filter((c) => c.tipo === 'select' || c.tipo === 'multiselect')
+  camposPerfil(tipo).filter((c) => c.tipo === 'select' || c.tipo === 'multiselect' || c.tipo === 'hierarquia')
 
 /** Etapas do cadastro do tipo (TipoProfissionalModal). */
 export type EtapaTipo = 'identificacao' | 'conselho' | 'graduacao' | 'campos'
@@ -217,5 +244,7 @@ export function pendenciasTipo(t: MngTipoProfissional): PendenciaTipo[] {
   if (t.campos.some((c) => !c.label.trim())) p.push({ etapa: 'campos', texto: 'Dar nome a todos os campos' })
   if (t.campos.some((c) => (c.tipo === 'select' || c.tipo === 'multiselect') && (c.opcoes ?? []).filter((o) => o.trim()).length < 2))
     p.push({ etapa: 'campos', texto: 'Campos de seleção precisam de ao menos 2 opções' })
+  if (t.campos.some((c) => c.tipo === 'hierarquia' && (c.itens ?? []).filter((i) => i.nome.trim() && !i.oculto).length < 2))
+    p.push({ etapa: 'campos', texto: 'Campos de itens e subitens precisam de ao menos 2 itens visíveis' })
   return p
 }

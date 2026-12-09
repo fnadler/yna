@@ -574,7 +574,7 @@ function CamposRevisao({ campos, perfil }: { campos: MngCampoCadastro[]; perfil:
     <>
       <div className="grid gap-3 sm:grid-cols-2">
         {campos.filter((c) => c.tipo !== 'file').map((c) => (
-          <div key={c.id} className={c.tipo === 'textarea' || c.tipo === 'multiselect' ? 'sm:col-span-2' : ''}>
+          <div key={c.id} className={c.tipo === 'textarea' || c.tipo === 'multiselect' || c.tipo === 'hierarquia' ? 'sm:col-span-2' : ''}>
             <p className="mb-1 text-[11px] uppercase tracking-wide text-ink-muted">{c.label}</p>
             <CampoTipoValor c={c} v={perfil[c.id]} />
           </div>

@@ -12,6 +12,69 @@ const asStr = (v: string | string[] | undefined): string => (Array.isArray(v) ? 
 
 type Perfil = Record<string, string | string[]>
 
+/* Itens e subitens: a resposta é uma lista com os itens marcados e os
+   subitens no formato "Item › Subitem" (assim a triagem e os filtros, que
+   olham os itens, continuam funcionando). */
+export const SEP_SUBITEM = ' › '
+const chaveSub = (item: string, sub: string) => `${item}${SEP_SUBITEM}${sub}`
+/** Itens marcados, cada um com os seus subitens, na ordem do campo. */
+export function respostaHierarquia(c: MngCampoCadastro, v: string | string[] | undefined): { item: string; subitens: string[] }[] {
+  const sel = asArray(v)
+  const ordem = (c.itens ?? []).map((i) => i.nome)
+  const itens = sel.filter((x) => !x.includes(SEP_SUBITEM))
+  itens.sort((a, b) => (ordem.indexOf(a) + 1 || 999) - (ordem.indexOf(b) + 1 || 999))
+  return itens.map((item) => ({ item, subitens: sel.filter((x) => x.startsWith(item + SEP_SUBITEM)).map((x) => x.slice(item.length + SEP_SUBITEM.length)) }))
+}
+
+export function HierarquiaInput({ c, valor, onChange }: { c: MngCampoCadastro; valor: string | string[] | undefined; onChange: (v: string[]) => void }) {
+  const sel = asArray(valor)
+  const marcados = sel.filter((x) => !x.includes(SEP_SUBITEM))
+  const max = c.maxSelecao
+  // Item oculto só aparece para quem já o tinha marcado.
+  const itens = (c.itens ?? []).filter((i) => i.nome.trim() && (!i.oculto || marcados.includes(i.nome)))
+  const alternarItem = (nome: string) => onChange(marcados.includes(nome)
+    ? sel.filter((x) => x !== nome && !x.startsWith(nome + SEP_SUBITEM))
+    : [...sel, nome])
+  const alternarSub = (item: string, sub: string) => {
+    const k = chaveSub(item, sub)
+    onChange(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k])
+  }
+  return (
+    <>
+      <ul className="flex flex-col gap-1.5">
+        {itens.map((i) => {
+          const on = marcados.includes(i.nome)
+          const bloqueado = !on && max !== undefined && marcados.length >= max
+          const subs = i.subitens.filter((x) => x.trim())
+          const nSubs = subs.filter((x) => sel.includes(chaveSub(i.nome, x))).length
+          return (
+            <li key={i.nome} className={`rounded-lg border-[1.5px] transition-colors ${on ? 'border-primary bg-primary-50/40' : 'border-border bg-surface'}`}>
+              <button type="button" aria-pressed={on} disabled={bloqueado} onClick={() => alternarItem(i.nome)}
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] text-ink disabled:cursor-not-allowed disabled:opacity-40">
+                <Icon icon={on ? 'ph:check-square-fill' : 'ph:square-bold'} width={18} className={`shrink-0 ${on ? 'text-primary dark:text-primary-300' : 'text-ink-muted'}`} aria-hidden />
+                <span className="flex-1 font-medium">{i.nome}</span>
+                {on && nSubs > 0 && <span className="shrink-0 text-[11.5px] text-ink-secondary">{nSubs} {nSubs === 1 ? 'tema' : 'temas'}</span>}
+              </button>
+              {on && subs.length > 0 && (
+                <div className="border-t border-primary/15 px-3 pb-3 pt-2.5">
+                  <p className="mb-1.5 text-[12px] text-ink-secondary">Quer especificar? Marque os temas (opcional):</p>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Temas de ${i.nome}`}>
+                    {subs.map((x) => {
+                      const s2 = sel.includes(chaveSub(i.nome, x))
+                      return <button key={x} type="button" aria-pressed={s2} onClick={() => alternarSub(i.nome, x)} className={chipCls(s2)}>{x}</button>
+                    })}
+                  </div>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {max && <p className="mt-1.5 text-[11.5px] text-ink-muted">Até {max} áreas · {marcados.length} marcada(s)</p>}
+    </>
+  )
+}
+
 export function perfilValido(campos: MngCampoCadastro[], perfil: Perfil): boolean {
   return campos.every((c) => {
     if (!c.obrigatorio) return true
@@ -36,6 +99,16 @@ export function CampoTipoInput({ c, valor, onChange, ajudaTooltip }: { c: MngCam
   const ajuda = c.ajuda && !ajudaTooltip && <p id={hintId} className="mb-2 -mt-0.5 text-[12px] leading-snug text-ink-secondary">{c.ajuda}</p>
   const dica = c.ajuda && ajudaTooltip ? <InfoTooltip texto={c.ajuda} rotulo={c.label} /> : null
   const common = { id, className: inputCls, 'aria-describedby': hintId, placeholder: c.placeholder }
+
+  if (c.tipo === 'hierarquia') {
+    return (
+      <fieldset aria-describedby={hintId}>
+        <legend className="mb-1.5 flex items-center gap-1 text-[13px] font-semibold text-ink">{titulo}{dica}</legend>
+        {ajuda}
+        <HierarquiaInput c={c} valor={valor} onChange={onChange} />
+      </fieldset>
+    )
+  }
 
   if (c.tipo === 'multiselect' || c.tipo === 'boolean' || c.tipo === 'file') {
     const sel = asArray(valor)
@@ -139,6 +212,23 @@ export function CampoTipoValor({ c, v, onAbrir }: { c: MngCampoCadastro; v: stri
         <button type="button" className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:download-simple-bold" width={14} aria-hidden /> Baixar</button>
       </div>
     ) : <p className="text-[13px] text-warning-ink">Não enviado</p>
+  }
+  if (c.tipo === 'hierarquia') {
+    const r = respostaHierarquia(c, v)
+    return r.length
+      ? (
+        <ul className="flex flex-col gap-1.5">
+          {r.map((x) => (
+            <li key={x.item} className="text-[13px] text-ink">
+              <span className="font-medium">{x.item}</span>
+              {x.subitens.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1.5">{x.subitens.map((s) => <span key={s} className="rounded-pill bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-secondary">{s}</span>)}</div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )
+      : <p className="text-[13px] text-ink-muted">—</p>
   }
   if (c.tipo === 'multiselect' || c.tipo === 'select') {
     return arr.length

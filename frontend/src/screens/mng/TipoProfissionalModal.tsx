@@ -560,7 +560,7 @@ function EtapaCampos({ t, set, base, afetados, onSubtela }: PropsEtapa & { onSub
     return (
       <div>
         <CampoForm key={sub.campo.id} inicial={sub.campo} novo={sub.novo} perguntas={[]}
-          emUso={afetados > 0 && original ? { opcoesFixas: original.opcoes?.length ?? 0 } : undefined}
+          emUso={afetados > 0 && original ? { opcoesFixas: (original.tipo === 'hierarquia' ? original.itens?.length : original.opcoes?.length) ?? 0 } : undefined}
           onCancel={() => setSub(null)} onSave={salvarCampo}
           onRemove={() => { set({ campos: t.campos.filter((x) => x.id !== sub.campo.id) }); setSub(null) }} />
       </div>
@@ -587,7 +587,7 @@ function EtapaCampos({ t, set, base, afetados, onSubtela }: PropsEtapa & { onSub
                 <button type="button" onClick={() => setSub({ tipo: 'campo', campo: c, novo: false })} className="min-w-0 flex-1 text-left">
                   <span className="block truncate text-[13.5px] font-semibold text-ink">{c.label || <span className="italic text-ink-muted">Campo sem nome</span>}</span>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-secondary">
-                    <span>{CAMPO_TIPO_LABEL[c.tipo]}{CAMPO_COM_OPCOES.includes(c.tipo) && ` · ${(c.opcoes ?? []).filter(Boolean).length} opções`}</span>
+                    <span>{CAMPO_TIPO_LABEL[c.tipo]}{CAMPO_COM_OPCOES.includes(c.tipo) && ` · ${(c.opcoes ?? []).filter(Boolean).length} opções`}{c.tipo === 'hierarquia' && ` · ${(c.itens ?? []).length} itens`}</span>
                     <span>· {c.obrigatorio ? 'Obrigatório' : 'Opcional'}</span>
                     <span>· {c.visibilidade === 'publico' ? 'Perfil público' : 'Só a YNA vê'}</span>
                     {c.filtroManager && <span>· Filtro no Manager</span>}

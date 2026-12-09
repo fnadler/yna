@@ -16,7 +16,7 @@ export const proCadastroDemo: ProCadastro = {
     c1: '06/128443',
     c2: 'SP',
     c3: ['TCC', 'ACT'],
-    c4: ['Ansiedade', 'Estresse', 'Transição de carreira'],
+    c4: ['Saúde emocional e transtornos psicológicos', 'Saúde emocional e transtornos psicológicos › Ansiedade e preocupações excessivas', 'Saúde emocional e transtornos psicológicos › Estresse e sobrecarga emocional', 'Trabalho, carreira e saúde mental'],
     c7: ['Adultos'],
     genero: 'Feminino',
     c5: 'Psicóloga clínica com foco em ansiedade e processos de transição de carreira. Abordagem integrativa e baseada em evidências.',
@@ -129,7 +129,6 @@ export const proOnboardingVideos: ProOnboardingVideo[] = [
 ]
 
 export const LINHAS_TEORICAS = ['TCC', 'Psicanálise', 'Humanista', 'Sistêmica', 'ACT', 'Gestalt', 'Junguiana']
-export const AREAS_ATUACAO = ['Ansiedade', 'Depressão', 'Burnout', 'Relacionamentos', 'Luto', 'Estresse', 'Autoestima', 'Carreira']
 
 export const proProfile: ProProfile = {
   id: 'pro-self',
@@ -141,7 +140,7 @@ export const proProfile: ProProfile = {
   email: 'marina.toledo@exemplo.com',
   phone: '(11) 98888-0000',
   linhasTeoricas: ['Terapia Cognitivo-Comportamental', 'ACT'],
-  areasAtuacao: ['Ansiedade', 'Burnout', 'Estresse'],
+  areasAtuacao: ['Saúde emocional e transtornos psicológicos', 'Saúde emocional e transtornos psicológicos › Ansiedade e preocupações excessivas', 'Saúde emocional e transtornos psicológicos › Estresse e sobrecarga emocional', 'Trabalho, carreira e saúde mental'],
   bio: 'Psicóloga clínica com foco em ansiedade e esgotamento profissional. Acredito em um cuidado prático, com escuta e evidência.',
   comoTrabalha: 'Sessões estruturadas, com combinados claros e exercícios entre encontros quando fizer sentido.',
   formation: [

@@ -869,7 +869,11 @@ export type ProLibras = 'fluente' | 'interprete' | 'nao'
 /** Campo customizável do cadastro do profissional (formulário flexível). */
 export type MngCampoTipo =
   | 'text' | 'textarea' | 'select' | 'multiselect' | 'number' | 'date'
-  | 'boolean' | 'url' | 'file'
+  | 'boolean' | 'url' | 'file' | 'hierarquia'
+/** Item de um campo "Itens e subitens": o profissional marca o item e pode
+   especificar marcando subitens. Item oculto não aparece para novos
+   cadastros, mas continua nos perfis que já o marcaram. */
+export interface MngCampoItem { nome: string; subitens: string[]; oculto?: boolean }
 /** Quem vê o dado preenchido: o beneficiário (perfil público) ou só a YNA. */
 export type MngCampoVisibilidade = 'publico' | 'interno'
 export interface MngCampoCadastro {
@@ -886,8 +890,12 @@ export interface MngCampoCadastro {
   visibilidade: MngCampoVisibilidade
   /** Vira filtro na lista de profissionais do Manager. */
   filtroManager?: boolean
-  /** Máximo de opções marcadas (multiselect). */
+  /** Máximo de opções marcadas (multiselect) ou de itens (hierarquia). */
   maxSelecao?: number
+  /** Itens e subitens (hierarquia). `opcoes` guarda os nomes dos itens
+     visíveis, para a triagem e os filtros. A resposta é uma lista com os
+     itens e os subitens no formato "Item › Subitem". */
+  itens?: MngCampoItem[]
 }
 
 /** Pergunta da triagem do beneficiário (para indicar o profissional). */
@@ -1237,6 +1245,7 @@ export interface ProProfile {
   email: string
   phone?: string
   linhasTeoricas: string[]
+  /** Áreas de saber: itens e subitens ("Item › Subitem"), como no cadastro. */
   areasAtuacao: string[]
   bio: string
   comoTrabalha: string

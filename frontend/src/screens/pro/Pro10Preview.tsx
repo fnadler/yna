@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MatchCard } from '../../components/MatchCard'
 import { ProfessionalProfileView } from '../../components/ProfessionalProfileView'
 import { usePro } from '../../contexts/ProContext'
+import { SEP_SUBITEM } from '../../components/CamposTipo'
 import type { ProProfile, Professional } from '../../types'
 
 /* Mapeia o perfil do profissional (ProProfile) para o formato que os
@@ -14,7 +15,8 @@ function toProfessional(p: ProProfile): Professional {
     crp: `CRP ${p.crp}`,
     approach: p.linhasTeoricas[0] ?? 'Abordagem clínica',
     approachLong: p.linhasTeoricas.join(' · ') || 'Abordagem clínica',
-    specialties: p.areasAtuacao,
+    // Só as áreas (itens); os temas específicos ficam no perfil do cadastro.
+    specialties: p.areasAtuacao.filter((a) => !a.includes(SEP_SUBITEM)),
     nextSlot: 'Seg, 22/06 · 09h00',
     videoLength: p.videoUrl ? '1:30' : '—',
     whyThisMatch: p.comoTrabalha || p.bio,

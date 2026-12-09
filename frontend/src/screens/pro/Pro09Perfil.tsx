@@ -14,7 +14,9 @@ import { Input } from '../../components/Input'
 import { Sheet } from '../../components/Sheet'
 import { PAGE_MAX_W } from '../../lib/layout'
 import { usePro } from '../../contexts/ProContext'
-import { LINHAS_TEORICAS, AREAS_ATUACAO } from '../../data/proMock'
+import { LINHAS_TEORICAS } from '../../data/proMock'
+import { HierarquiaInput } from '../../components/CamposTipo'
+import { campoAreasSaber } from '../../data/tiposProfissional'
 import { Pro10PreviewContent } from './Pro10Preview'
 
 function Section({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
@@ -49,7 +51,7 @@ export function Pro09Perfil() {
     const name = e.target.files?.[0]?.name
     if (name) updateProfile({ videoUrl: name })
   }
-  const toggle = (key: 'linhasTeoricas' | 'areasAtuacao', v: string) =>
+  const toggle = (key: 'linhasTeoricas', v: string) =>
     updateProfile({ [key]: profile[key].includes(v) ? profile[key].filter((x) => x !== v) : [...profile[key], v] })
   const addFormacao = () => {
     if (!novaFormacao.trim()) return
@@ -136,7 +138,9 @@ export function Pro09Perfil() {
           </Section>
 
           <Section id="areas" title="Áreas de saber">
-            <Chips options={AREAS_ATUACAO} selected={profile.areasAtuacao} onToggle={(v) => toggle('areasAtuacao', v)} />
+            {campoAreasSaber
+              ? <HierarquiaInput c={campoAreasSaber} valor={profile.areasAtuacao} onChange={(areasAtuacao) => updateProfile({ areasAtuacao })} />
+              : <p className="text-sm text-ink-muted">Este tipo de profissional não tem áreas de saber.</p>}
           </Section>
 
           <Section id="formacao" title="Formação e certificados" hint="A YNA valida cada item antes de exibir no perfil.">
