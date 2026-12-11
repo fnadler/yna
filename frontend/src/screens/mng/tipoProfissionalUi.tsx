@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Icon } from '@iconify/react'
+import { Button } from '../../components/Button'
 import type { MngCampoItem, MngCampoTipo, MngTipoArea, MngTipoStatus, MngTriagemTipo, MngTriagemUso } from '../../types'
 
 /* Rótulos e controles de formulário do CRUD de tipos de profissional.
@@ -161,6 +162,10 @@ const linhas = (t: string) => t.split('\n').map(limparLinhaLista).filter(Boolean
    ocultados, mas não removidos. */
 export function ItensEditor({ itens, onChange, fixas = 0, legenda = 'Itens' }: { itens: MngCampoItem[]; onChange: (v: MngCampoItem[]) => void; fixas?: number; legenda?: string }) {
   const [aberto, setAberto] = useState<number | null>(null)
+  // Subitens são editados num rascunho e só entram no item ao confirmar.
+  const [rascunhoSub, setRascunhoSub] = useState('')
+  const abrirSub = (i: number) => { if (aberto === i) { setAberto(null); return } setAberto(i); setRascunhoSub(itens[i].subitens.join('\n')) }
+  const salvarSub = (i: number) => { up(i, { subitens: linhas(rascunhoSub) }); setAberto(null) }
   const [colando, setColando] = useState(false)
   const [colado, setColado] = useState('')
   const up = (i: number, p: Partial<MngCampoItem>) => onChange(itens.map((x, j) => (j === i ? { ...x, ...p } : x)))
@@ -184,7 +189,7 @@ export function ItensEditor({ itens, onChange, fixas = 0, legenda = 'Itens' }: {
                 <div className="flex items-center gap-1.5 p-1.5">
                   <span className="w-6 shrink-0 text-right font-mono text-[11.5px] text-ink-muted" aria-hidden>{i + 1}.</span>
                   <input className={inputCls} value={it.nome} aria-label={`Item ${i + 1}`} placeholder="Nome do item" onChange={(e) => up(i, { nome: e.target.value })} />
-                  <button type="button" onClick={() => setAberto(exp ? null : i)} aria-expanded={exp} className={btn} title="Subitens">
+                  <button type="button" onClick={() => abrirSub(i)} aria-expanded={exp} className={btn} title="Subitens">
                     <Icon icon="ph:list-bullets-bold" width={14} aria-hidden /><span className="whitespace-nowrap">{nSubs}</span><span className="sr-only">subitens de {it.nome || `item ${i + 1}`}</span>
                   </button>
                   <button type="button" onClick={() => up(i, { oculto: !it.oculto })} aria-pressed={!!it.oculto} className={btn}
@@ -199,9 +204,14 @@ export function ItensEditor({ itens, onChange, fixas = 0, legenda = 'Itens' }: {
                 {exp && (
                   <div className="border-t border-border px-3 pb-3 pt-2.5 pl-9">
                     <label htmlFor={`subitens-${i}`} className="mb-1 block text-[12.5px] font-semibold text-ink">Subitens de “{it.nome || `item ${i + 1}`}”</label>
-                    <p className="mb-1.5 text-[11.5px] text-ink-muted">Um por linha. Pode colar a lista pronta: a numeração e os parênteses são removidos ao salvar.</p>
-                    <textarea id={`subitens-${i}`} rows={Math.min(10, Math.max(3, it.subitens.length + 1))} className={inputCls} value={it.subitens.join('\n')}
-                      onChange={(e) => up(i, { subitens: e.target.value.split('\n') })} />
+                    <p className="mb-1.5 text-[11.5px] text-ink-muted">Um por linha. Pode colar a lista pronta: a numeração e os parênteses são removidos.</p>
+                    <textarea id={`subitens-${i}`} autoFocus rows={Math.min(10, Math.max(4, it.subitens.length + 1))} className={inputCls} value={rascunhoSub}
+                      onChange={(e) => setRascunhoSub(e.target.value)} />
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <Button size="sm" iconLeft="ph:check-bold" onClick={() => salvarSub(i)}>Salvar subitens</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setAberto(null)}>Cancelar</Button>
+                      <span className="text-[11.5px] text-ink-muted">{linhas(rascunhoSub).length} {linhas(rascunhoSub).length === 1 ? 'subitem' : 'subitens'}</span>
+                    </div>
                   </div>
                 )}
               </li>
@@ -214,9 +224,10 @@ export function ItensEditor({ itens, onChange, fixas = 0, legenda = 'Itens' }: {
           <label htmlFor="colar-itens" className="mb-1 block text-[12.5px] font-semibold text-ink">Colar itens</label>
           <p className="mb-1.5 text-[11.5px] text-ink-muted">Um item por linha. A numeração é removida.</p>
           <textarea id="colar-itens" autoFocus rows={6} className={inputCls} value={colado} onChange={(e) => setColado(e.target.value)} />
-          <div className="mt-1.5 flex gap-3">
-            <button type="button" onClick={colar} disabled={!linhas(colado).length} className="text-[12.5px] font-semibold text-primary hover:underline disabled:opacity-40 dark:text-primary-300">Adicionar {linhas(colado).length || ''} {linhas(colado).length === 1 ? 'item' : 'itens'}</button>
-            <button type="button" onClick={() => { setColando(false); setColado('') }} className="text-[12.5px] text-ink-secondary hover:underline">Cancelar</button>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <Button size="sm" iconLeft="ph:check-bold" onClick={colar} disabled={!linhas(colado).length}>Incluir na lista</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setColando(false); setColado('') }}>Cancelar</Button>
+            <span className="text-[11.5px] text-ink-muted">{linhas(colado).length} {linhas(colado).length === 1 ? 'item encontrado' : 'itens encontrados'}</span>
           </div>
         </div>
       ) : (
