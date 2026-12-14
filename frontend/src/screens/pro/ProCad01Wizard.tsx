@@ -12,6 +12,7 @@ import { ContinuarNoCelular } from '../../components/ContinuarNoCelular'
 import { totalSlots } from '../../components/GradeDisponibilidade'
 import { adiado, idCertificado, pendenciasCadastro, problemasEtapa } from './validacaoCadastro'
 import { EnvioDepois } from '../../components/EnvioDepois'
+import { ajustarGrade } from '../../data/diasAtendimento'
 import { PRO_DIAS_SEMANA, PRO_NIVEIS_FORMACAO, rotuloLibras } from '../../data/proMock'
 import { DadosEmpresa, Disponibilidade, GravarVideo, PerfilPublico } from './CadastroPartes'
 import {
@@ -33,7 +34,7 @@ const HEAD: { tag: string; title: string; desc: string }[] = [
   { tag: 'Experiência', title: 'Sua experiência', desc: 'Conte há quanto tempo você atende e envie o seu currículo e os certificados que tiver.' },
   { tag: 'Atuação', title: 'Como você atende', desc: 'Isso nos ajuda a entender o seu perfil e, depois, a indicar você para as pessoas certas.' },
   { tag: 'Seu perfil', title: 'Monte o seu perfil', desc: 'É o que o beneficiário lê antes de escolher você. Escreva como se estivesse conversando com ele.' },
-  { tag: 'Disponibilidade', title: 'Quando você pode atender', desc: `Escolha os dias e marque, de hora em hora, os horários em que você pode atender. Marque quantos horários quiser, com no mínimo ${tipoProfissionalAtivo.horasMinSemana} por semana. Depois, você muda quando quiser na Agenda.` },
+  { tag: 'Disponibilidade', title: 'Quando você pode atender', desc: 'Escolha os dias e marque, de hora em hora, os horários em que você pode atender. Depois, você muda quando quiser na Agenda.' },
   { tag: 'Vídeo de apresentação', title: 'Grave o seu vídeo de apresentação', desc: 'É o primeiro contato do beneficiário com você. Pode gravar agora, pela câmera, ou enviar um vídeo pronto. Se escolher enviar depois, ele precisa ser enviado antes de você mandar o cadastro para análise.' },
   { tag: 'Empresa e dados bancários', title: 'Sua empresa', desc: 'A YNA contrata profissionais como pessoa jurídica (PJ). Se ainda não tiver empresa, você pode enviar o cadastro e informar a empresa depois.' },
 ]
@@ -73,7 +74,11 @@ export function ProCad01Wizard() {
   const avisoRef = useRef<HTMLDivElement>(null)
   const setStep = (n: number | ((s: number) => number)) => { setTentou(false); setStepState(n); window.scrollTo({ top: 0 }) }
   const revisao = step === HEAD.length
-  const [f, setF] = useState<ProCadastro>(cadastro)
+  const [f, setF] = useState<ProCadastro>(() => ({
+    ...cadastro,
+    // Dias e horários que o tipo não permite (ou deixou de permitir) saem da grade salva.
+    disponibilidade: { ...cadastro.disponibilidade, atendimento: ajustarGrade(cadastro.disponibilidade.atendimento, tipo.diasAtendimento) },
+  }))
   const set = (patch: Partial<ProCadastro>) => setF((prev) => ({ ...prev, ...patch }))
   const setPerfil = (id: string, v: string | string[] | undefined) => setF((prev) => ({ ...prev, perfil: { ...prev.perfil, [id]: v ?? '' } }))
   const val = (id: string) => { const v = f.perfil[id]; return typeof v === 'string' && v ? v : undefined }
@@ -166,7 +171,7 @@ export function ProCad01Wizard() {
         )}
         <Revisao f={f} onEditar={(i) => { setDeRevisao(true); setStep(i) }} />
         {!todasOk && <p role="alert" className="mt-4 rounded-lg bg-warning-bg px-3.5 py-2.5 text-[12.5px] text-warning-ink">Há etapas com informações faltando. Abra as marcadas para completar.</p>}
-        <Nota icon="ph:clock-bold">Depois do envio, a equipe da YNA analisa o seu cadastro em até {SLA_ANALISE_DIAS_UTEIS} dias úteis e entra em contato para agendar uma entrevista.</Nota>
+        <Nota icon="ph:clock-bold">Depois do envio, a equipe da YNA analisa o seu cadastro em até {SLA_ANALISE_DIAS_UTEIS} dias úteis. Se for aprovado, a próxima etapa é uma entrevista, agendada quando houver demanda por novos profissionais.</Nota>
         <FlowNav onAnterior={() => setStep(TOTAL - 1)} onProximo={handleNext} proximo="Enviar para análise" proximoIconLeft="ph:paper-plane-tilt-bold" desabilitado={!podeEnviar} />
       </FlowCard>
     )
@@ -363,7 +368,7 @@ export function ProCad01Wizard() {
         {step === 10 && (
           <div className="flex flex-col gap-5">
             <DadosEmpresa cadastro={f} atualizar={set} />
-            {f.temCnpj !== null && <Nota icon="ph:chats-circle-bold">Depois do envio, a equipe da YNA analisa o cadastro e entra em contato para agendar uma entrevista com você.</Nota>}
+            {f.temCnpj !== null && <Nota icon="ph:chats-circle-bold">Depois do envio, a equipe da YNA analisa o cadastro. Se for aprovado, a próxima etapa é uma entrevista, agendada quando houver demanda por novos profissionais.</Nota>}
           </div>
         )}
       {tentou && problemas.length > 0 && (

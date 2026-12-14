@@ -1,4 +1,5 @@
 import type { MngCampoCadastro, MngCampoItem, MngGraduacao, MngTipoProfissional } from '../types'
+import { diasAtendimentoPadrao, diasPermitidos, horariosDoDia } from './diasAtendimento'
 
 /* Tipos de profissional (§8.5) — módulo neutro, compartilhado pelo Manager
    (CMS), pelo cadastro do profissional e pela triagem do beneficiário, sem
@@ -172,7 +173,7 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
   {
     id: 'psicologo', nome: 'Psicólogo', area: 'mente', status: 'ativo',
     descricao: 'Psicoterapia online para questões emocionais, de relacionamento e de trabalho.',
-    exigeConselho: true, conselho: 'CRP', formatoRegistro: '06/123456', duracaoMin: 50, horasMinSemana: 10, horasMaxDia: 10,
+    exigeConselho: true, conselho: 'CRP', formatoRegistro: '06/123456', duracaoMin: 50, horasMinSemana: 10, horasMaxDia: 10, diasAtendimento: diasAtendimentoPadrao(),
     graduacoesAceitas: ['psicologia'],
     campos: [
       { id: 'c3', label: 'Linhas teóricas', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, maxSelecao: 3, opcoes: ['TCC', 'ACT', 'Psicanálise', 'Gestalt', 'Sistêmica', 'Integrativa', 'Humanista', 'Comportamental', 'Junguiana'] },
@@ -190,7 +191,7 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
   {
     id: 'nutricionista', nome: 'Nutricionista', area: 'corpo', status: 'rascunho',
     descricao: 'Acompanhamento nutricional online, da reeducação alimentar à nutrição esportiva.',
-    exigeConselho: true, conselho: 'CRN', formatoRegistro: '3/12345', duracaoMin: 60, horasMinSemana: 6, horasMaxDia: 10,
+    exigeConselho: true, conselho: 'CRN', formatoRegistro: '3/12345', duracaoMin: 60, horasMinSemana: 6, horasMaxDia: 10, diasAtendimento: diasAtendimentoPadrao(),
     graduacoesAceitas: ['nutricao'],
     campos: [
       { id: 'n1', label: 'Áreas de atuação', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, opcoes: ['Emagrecimento', 'Nutrição esportiva', 'Nutrição clínica', 'Materno-infantil', 'Comportamento alimentar', 'Vegetarianismo'] },
@@ -201,12 +202,28 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
   {
     id: 'fisioterapeuta', nome: 'Fisioterapeuta', area: 'corpo', status: 'rascunho',
     descricao: '',
-    exigeConselho: true, conselho: 'CREFITO', duracaoMin: 50, horasMinSemana: 6, horasMaxDia: 10,
+    exigeConselho: true, conselho: 'CREFITO', duracaoMin: 50, horasMinSemana: 6, horasMaxDia: 10, diasAtendimento: diasAtendimentoPadrao(),
     graduacoesAceitas: ['fisioterapia'],
     campos: [],
     triagem: [],
   },
 ]
+
+/* Protótipo: os links do profissional recarregam a página, e os mocks voltam ao
+   início. As regras de disponibilidade editadas no Manager ficam guardadas no
+   navegador para o cadastro do profissional usar o valor atual. */
+const CHAVE_REGRAS = 'yna-tipos-disponibilidade'
+type RegrasDisponibilidade = Pick<MngTipoProfissional, 'horasMinSemana' | 'horasMaxDia' | 'diasAtendimento'>
+const lerRegras = (): Record<string, RegrasDisponibilidade> => {
+  try { return JSON.parse(localStorage.getItem(CHAVE_REGRAS) ?? '{}') } catch { return {} }
+}
+export function guardarRegrasDisponibilidade({ id, horasMinSemana, horasMaxDia, diasAtendimento }: MngTipoProfissional) {
+  try { localStorage.setItem(CHAVE_REGRAS, JSON.stringify({ ...lerRegras(), [id]: { horasMinSemana, horasMaxDia, diasAtendimento } })) } catch { /* sem armazenamento: vale só até recarregar */ }
+}
+{
+  const regras = lerRegras()
+  mngTiposProfissional.forEach((t) => { if (regras[t.id]?.diasAtendimento) Object.assign(t, regras[t.id]) })
+}
 
 /** Tipo que dirige o cadastro do profissional e a triagem no protótipo. */
 export const tipoProfissionalAtivo = mngTiposProfissional.find((t) => t.id === 'psicologo')!
@@ -239,6 +256,11 @@ export function pendenciasTipo(t: MngTipoProfissional): PendenciaTipo[] {
   if (!(t.duracaoMin > 0)) p.push({ etapa: 'identificacao', texto: 'Duração padrão do atendimento' })
   if (!(t.horasMinSemana > 0)) p.push({ etapa: 'identificacao', texto: 'Mínimo de horas semanais de disponibilidade' })
   if (!(t.horasMaxDia > 0)) p.push({ etapa: 'identificacao', texto: 'Máximo de atendimentos por dia' })
+  const abertos = Object.values(t.diasAtendimento).filter((d) => d.ativo)
+  const vagas = diasPermitidos(t.diasAtendimento).reduce((n, d) => n + horariosDoDia(t.diasAtendimento, d).length, 0)
+  if (abertos.length === 0) p.push({ etapa: 'identificacao', texto: 'Ao menos um dia da semana para atendimento' })
+  else if (abertos.some((d) => d.inicio > d.fim)) p.push({ etapa: 'identificacao', texto: 'Dias de atendimento: o último horário precisa ser igual ou posterior ao primeiro' })
+  else if (vagas < t.horasMinSemana) p.push({ etapa: 'identificacao', texto: `Os dias e horários liberados somam ${vagas} h por semana, menos que o mínimo exigido de ${t.horasMinSemana} h` })
   if (t.exigeConselho && t.conselho.trim().length < 2) p.push({ etapa: 'conselho', texto: 'Sigla do conselho' })
   if (nomesGraduacoes(t.graduacoesAceitas).length === 0) p.push({ etapa: 'graduacao', texto: 'Vincular ao menos uma graduação' })
   if (t.campos.some((c) => !c.label.trim())) p.push({ etapa: 'campos', texto: 'Dar nome a todos os campos' })

@@ -5,7 +5,9 @@ import { Modal } from '../../components/Modal'
 import { CamposTipoEditor, CampoTipoInput, perfilValido } from '../../components/CamposTipo'
 import { GradeDisponibilidade, totalSlots } from '../../components/GradeDisponibilidade'
 import { VideoApresentacao } from '../../components/VideoApresentacao'
-import { PRO_IDIOMAS, PRO_LIBRAS, PRO_NIVEIS_IDIOMA, PRO_DIAS_SEMANA } from '../../data/proMock'
+import { usePro } from '../../contexts/ProContext'
+import { HOJE, fmtData } from '../../data/ajustesCadastro'
+import { PRO_IDIOMAS, PRO_LIBRAS, librasRespondida, PRO_NIVEIS_IDIOMA, PRO_DIAS_SEMANA } from '../../data/proMock'
 import { camposApresentacao, tipoProfissionalAtivo } from '../../data/tiposProfissional'
 import { BANCOS, rotuloBanco } from '../../data/bancos'
 import type { ProCadastro, ProDiaDisponibilidade, ProIdioma } from '../../types'
@@ -18,7 +20,7 @@ const inputCls = 'w-full rounded border-[1.5px] border-border bg-surface px-3.5 
 type Atualizar = (patch: Partial<ProCadastro>) => void
 
 /* ── Perfil público (apresentação, Instagram, Libras e idiomas) ── */
-export const perfilPublicoOk = (c: ProCadastro) => perfilValido(camposApresentacao(tipoProfissionalAtivo), c.perfil) && !!c.libras
+export const perfilPublicoOk = (c: ProCadastro) => perfilValido(camposApresentacao(tipoProfissionalAtivo), c.perfil) && librasRespondida(c.libras)
   // Idioma adicionado precisa estar completo.
   && c.idiomas.every((i) => i.idioma && i.nivel)
 export function PerfilPublico({ cadastro: c, atualizar }: { cadastro: ProCadastro; atualizar: Atualizar }) {
@@ -30,7 +32,7 @@ export function PerfilPublico({ cadastro: c, atualizar }: { cadastro: ProCadastr
       <Campo label="Instagram (opcional)"><input className={inputCls} value={c.instagram} onChange={(e) => atualizar({ instagram: e.target.value })} placeholder="@seuperfil" /></Campo>
       {/* Libras — pergunta própria (obrigatória), antes dos outros idiomas. */}
       <fieldset>
-        <legend className="mb-1.5 text-[13px] font-semibold text-ink">Você é fluente em Libras? Ou aceita atender o paciente com intérprete?</legend>
+        <legend className="mb-1.5 text-[13px] font-semibold text-ink">Você é fluente em Libras?</legend>
         <div className="flex flex-col gap-2">
           {PRO_LIBRAS.map((o) => {
             const on = c.libras === o.v
@@ -89,7 +91,7 @@ export function Disponibilidade({ value, onChange }: { value: Grade; onChange: (
   const erroMinimo = total > 0 && total < min
   return (
     <div>
-      <GradeDisponibilidade minimoHoras={min} value={value} onChange={onChange} />
+      <GradeDisponibilidade dias={tipoProfissionalAtivo.diasAtendimento} minimoHoras={min} maximoDia={tipoProfissionalAtivo.horasMaxDia} value={value} onChange={onChange} />
       {erroMinimo && (
         <Alerta>A disponibilidade mínima para {tipoProfissionalAtivo.nome.toLowerCase()}s é de {min} horas por semana. Marque mais {min - total} {min - total === 1 ? 'horário' : 'horários'} para continuar.</Alerta>
       )}
@@ -214,7 +216,7 @@ export function DadosEmpresa({ cadastro: c, atualizar, comEscolha = true }: { ca
         <>
           <p className="flex items-start gap-2 rounded-lg bg-surface-2/60 px-3.5 py-2.5 text-[13px] leading-snug text-ink-secondary">
             <Icon icon="ph:check-circle-bold" width={16} className="mt-px shrink-0 text-success-ink" aria-hidden />
-            <span><strong className="font-semibold text-ink">Você pode enviar o cadastro assim.</strong> A YNA analisa tudo agora e, se você for aprovado, só fica faltando a empresa para começar a atender.</span>
+            <span><strong className="font-semibold text-ink">Você pode enviar o cadastro assim.</strong> A YNA analisa tudo agora. Se você for aprovado na análise e na entrevista, só fica faltando a empresa para começar a atender.</span>
           </p>
           <ParceiroContabil semEmpresa />
         </>
@@ -250,9 +252,12 @@ export function DadosEmpresa({ cadastro: c, atualizar, comEscolha = true }: { ca
 
 /* ── Parceiro contábil (Dr. Finanças) ──
    Abre a página do parceiro em outra aba: o cadastro continua aqui, do jeito
-   que ficou. Argumentos tirados da página do parceiro para a rede YNA. */
+   que ficou. Argumentos tirados da página do parceiro para a rede YNA.
+   Antes de sair, o profissional dá ciência de que abrir empresa não garante a
+   contratação; a data fica no cadastro (cienciaParceiroEm). */
 export const URL_PARCEIRO_CONTABIL = 'https://drfinancas.com/parceiros-yna/'
 export function ParceiroContabil({ semEmpresa = false }: { semEmpresa?: boolean }) {
+  const [saida, setSaida] = useState(false)
   const pontos = semEmpresa
     ? [
         { icon: 'ph:calculator-bold', texto: 'Mostra se abrir uma empresa compensa para você. No CPF, o imposto sobre os atendimentos pode chegar a 27,5%.' },
@@ -282,13 +287,57 @@ export function ParceiroContabil({ semEmpresa = false }: { semEmpresa?: boolean 
           </li>
         ))}
       </ul>
-      <a href={URL_PARCEIRO_CONTABIL} target="_blank" rel="noopener noreferrer"
-        className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-pill no-underline border-[1.5px] border-primary-200 bg-surface px-4 font-heading text-[13px] font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-50 dark:border-border-strong dark:text-primary-300 sm:w-auto">
-        Quero meu diagnóstico gratuito <Icon icon="ph:arrow-square-out-bold" width={14} aria-hidden />
-        <span className="sr-only">(abre em uma nova aba)</span>
-      </a>
+      {semEmpresa && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-bg px-3 py-2.5 text-[12.5px] leading-snug text-ink">
+          <Icon icon="ph:warning-circle-bold" width={16} className="mt-px shrink-0 text-warning-ink" aria-hidden />
+          <span><strong className="font-semibold">Abrir empresa não garante a sua contratação pela YNA.</strong> Ela depende da aprovação do cadastro, da entrevista e da demanda por profissionais.</span>
+        </p>
+      )}
+      <button type="button" onClick={() => setSaida(true)}
+        className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-pill border-[1.5px] border-primary-200 bg-surface px-4 font-heading text-[13px] font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-50 dark:border-border-strong dark:text-primary-300 sm:w-auto">
+        Quero meu diagnóstico gratuito <Icon icon="ph:arrow-right-bold" width={14} aria-hidden />
+      </button>
       <p className="mt-2 text-[12px] leading-snug text-ink-muted">Abre em uma nova aba. Seu cadastro continua aqui, do jeito que você deixou. A YNA não tem acesso aos dados que você enviar ao parceiro.</p>
+      {saida && <SaidaParceiro onClose={() => setSaida(false)} />}
     </div>
+  )
+}
+
+/** Confirmação antes de ir para a página do parceiro, com a ciência das condições. */
+function SaidaParceiro({ onClose }: { onClose: () => void }) {
+  const { cadastro, updateCadastro, etapa } = usePro()
+  const [ciente, setCiente] = useState(!!cadastro.cienciaParceiroEm)
+  // Quem já passou pela análise e pela entrevista vê o texto da situação dele.
+  const aprovado = etapa === 'empresa-pendente'
+  const seguir = () => {
+    if (!cadastro.cienciaParceiroEm) updateCadastro({ cienciaParceiroEm: HOJE })
+    window.open(URL_PARCEIRO_CONTABIL, '_blank', 'noopener,noreferrer')
+    onClose()
+  }
+  const condicoes = aprovado
+    ? ['O seu cadastro foi aprovado, mas você só fica habilitado depois que a YNA conferir a empresa e a conta.', 'Os atendimentos dependem da demanda dos beneficiários. A YNA não garante uma quantidade mínima.']
+    : ['O envio do cadastro não garante que você vai atender pela YNA.', 'O seu cadastro ainda passa pela análise da equipe e por uma entrevista.', 'A contratação também depende de haver demanda por novos profissionais.']
+  return (
+    <Modal open title="Você vai para a página do Dr. Finanças" onClose={onClose}>
+      <div className="flex flex-col gap-4 text-left">
+        <p className="text-[13.5px] leading-relaxed text-ink-secondary">A página do parceiro abre em uma nova aba. Os serviços são contratados direto com o Dr. Finanças, sem participação da YNA. Antes de seguir, leia com atenção:</p>
+        <ul className="flex flex-col gap-2 rounded-lg border border-warning/30 bg-warning-bg px-3.5 py-3">
+          {[...condicoes, 'Abrir uma empresa é uma decisão sua, e os custos são de sua responsabilidade.'].map((t) => (
+            <li key={t} className="flex items-start gap-2 text-[13px] leading-snug text-ink"><Icon icon="ph:warning-circle-bold" width={15} className="mt-px shrink-0 text-warning-ink" aria-hidden />{t}</li>
+          ))}
+        </ul>
+        <label className="flex cursor-pointer items-start gap-3 text-[13.5px] leading-snug text-ink">
+          <input type="checkbox" checked={ciente} onChange={(e) => setCiente(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
+          <span>Li e entendi que abrir uma empresa não obriga a YNA a me contratar nem gera responsabilidade da YNA pelos custos.
+            {cadastro.cienciaParceiroEm && <span className="block text-[12px] text-ink-muted">Ciência registrada em {fmtData(cadastro.cienciaParceiroEm)}.</span>}
+          </span>
+        </label>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="ghost" onClick={onClose}>Voltar</Button>
+          <Button iconRight="ph:arrow-square-out-bold" disabled={!ciente} onClick={seguir}>Ir para o Dr. Finanças</Button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 

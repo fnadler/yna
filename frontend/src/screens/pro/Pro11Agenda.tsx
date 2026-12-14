@@ -3,12 +3,16 @@ import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
 import { Badge } from '../../components/Badge'
 import { PRO_TODAY, PRO_HORARIOS } from '../../data/proMock'
+import { ajustarGrade, horariosDoDia } from '../../data/diasAtendimento'
+import { tipoProfissionalAtivo } from '../../data/tiposProfissional'
 import { usePro } from '../../contexts/ProContext'
 import type { ProDiaDisponibilidade as DiaState, ProBloqueio as Bloqueio } from '../../types'
 
 const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-// Slots de hora em hora — os mesmos do cadastro (GradeDisponibilidade).
-const HORARIOS = PRO_HORARIOS
+// Atendimento: só os dias e horários que o tipo permite, como no cadastro.
+const horariosAtendimento = (d: string) => horariosDoDia(tipoProfissionalAtivo.diasAtendimento, d)
+// Plantão (emergências) tem a própria escala, sem a restrição do tipo.
+const horariosPlantao = () => PRO_HORARIOS
 
 type EditorState = { id: string | null; tipo: 'dia' | 'periodo'; inicio: string; fim: string; motivo: string }
 
@@ -19,15 +23,16 @@ const countSlots = (s: Record<string, DiaState>) => Object.values(s).reduce((n, 
 
 /* Grade semanal de dias × horários, reusada por Atendimento e Plantão.
    `isDisabled` desabilita horários (ex.: plantão não pode coincidir com atendimento). */
-function DiaGrid({ state, onToggleDia, onToggleTime, isDisabled }: {
+function DiaGrid({ state, onToggleDia, onToggleTime, horariosDe, isDisabled }: {
   state: Record<string, DiaState>
   onToggleDia: (d: string) => void
   onToggleTime: (d: string, t: string) => void
+  horariosDe: (d: string) => string[]
   isDisabled?: (d: string, t: string) => boolean
 }) {
   return (
     <div className="flex flex-col gap-3">
-      {DIAS.map((d) => {
+      {DIAS.filter((d) => horariosDe(d).length > 0).map((d) => {
         const day = state[d]!
         return (
           <div key={d} className={`rounded-lg border px-4 py-4 transition-colors ${day.active ? 'border-border bg-surface' : 'border-border bg-surface-2'}`}>
@@ -44,7 +49,7 @@ function DiaGrid({ state, onToggleDia, onToggleTime, isDisabled }: {
 
             {day.active && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {HORARIOS.map((t) => {
+                {horariosDe(d).map((t) => {
                   const on = day.times.includes(t)
                   const disabled = isDisabled?.(d, t) ?? false
                   return (
@@ -81,7 +86,7 @@ function DiaGrid({ state, onToggleDia, onToggleTime, isDisabled }: {
 export function Pro11AgendaContent({ onClose, hideBloqueios = false, hideSave = false }: { onClose: () => void; hideBloqueios?: boolean; hideSave?: boolean }) {
   const { disponibilidade, setDisponibilidade } = usePro()
   const [aba, setAba] = useState<'atendimento' | 'plantao' | 'bloqueios'>('atendimento')
-  const [dias, setDias] = useState<Record<string, DiaState>>(disponibilidade.atendimento)
+  const [dias, setDias] = useState<Record<string, DiaState>>(() => ajustarGrade(disponibilidade.atendimento, tipoProfissionalAtivo.diasAtendimento))
   const [plantao, setPlantao] = useState<Record<string, DiaState>>(disponibilidade.plantao)
   const [bloqueios, setBloqueios] = useState<Bloqueio[]>(disponibilidade.bloqueios)
   const [editor, setEditor] = useState<EditorState | null>(null)
@@ -174,8 +179,8 @@ export function Pro11AgendaContent({ onClose, hideBloqueios = false, hideSave = 
             <h2 className="text-[15px] font-semibold text-ink">Atendimento</h2>
             <Badge tone="neutral">{countSlots(dias)} horários/semana</Badge>
           </div>
-          <p className="mb-4 text-[13px] text-ink-secondary">Marque os dias e horários em que você atende. Repete toda semana.</p>
-          <DiaGrid state={dias} onToggleDia={toggleDia} onToggleTime={toggleTime} />
+          <p className="mb-4 text-[13px] text-ink-secondary">Marque os dias e horários em que você atende. Repete toda semana. Você pode marcar todos os horários disponíveis: a plataforma limita os agendamentos a {tipoProfissionalAtivo.horasMaxDia} por dia.</p>
+          <DiaGrid state={dias} onToggleDia={toggleDia} onToggleTime={toggleTime} horariosDe={horariosAtendimento} />
         </section>
       )}
 
@@ -191,7 +196,7 @@ export function Pro11AgendaContent({ onClose, hideBloqueios = false, hideSave = 
             <Icon icon="ph:info-bold" width={15} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
             Os horários do seu atendimento regular ficam indisponíveis para plantão, porque os dois não podem coincidir.
           </div>
-          <DiaGrid state={plantao} onToggleDia={togglePlantaoDia} onToggleTime={togglePlantaoTime} isDisabled={atende} />
+          <DiaGrid state={plantao} onToggleDia={togglePlantaoDia} onToggleTime={togglePlantaoTime} horariosDe={horariosPlantao} isDisabled={atende} />
         </section>
       )}
 

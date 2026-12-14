@@ -51,7 +51,7 @@ export function Campo({ label, ajuda, opcional, children }: { label: string; aju
 }
 
 /** Lista nativa estilizada — acessível por teclado e leitores de tela. */
-export function SelectNativo({ value, onChange, opcoes, ...rest }: { value: string; onChange: (v: string) => void; opcoes: { v: string; l: string; disabled?: boolean }[]; id?: string; 'aria-describedby'?: string; disabled?: boolean }) {
+export function SelectNativo({ value, onChange, opcoes, ...rest }: { value: string; onChange: (v: string) => void; opcoes: { v: string; l: string; disabled?: boolean }[]; id?: string; 'aria-describedby'?: string; 'aria-label'?: string; disabled?: boolean }) {
   return (
     <div className="relative">
       <select {...rest} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} appearance-none pr-9 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-secondary`}>

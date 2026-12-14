@@ -13,6 +13,7 @@ import { usePro } from '../../contexts/ProContext'
 import { HOJE, SECAO_LABEL, aplicarAlvo, correcaoValida, diasEntre, fmtData } from '../../data/ajustesCadastro'
 import { ajusteDoProfissional } from '../../data/contasProfissional'
 import { mngProfissionalDetalhe } from '../../data/mngMock'
+import { ajustarGrade } from '../../data/diasAtendimento'
 import { tipoProfissionalAtivo } from '../../data/tiposProfissional'
 import { ValorCompacto } from '../mng/PendenciasCadastro'
 import { CadastroExistente, useCadastroExistente } from './CadastroExistente'
@@ -53,7 +54,8 @@ function TelaAjustes() {
   const [passo, setPasso] = useState(-1)
   // Texto e escolhas começam com o valor atual (para editar); arquivos, vazios (enviar outro).
   const [valores, setValores] = useState<Record<string, PendenciaValor>>(() =>
-    Object.fromEntries((ajuste?.pendencias ?? []).map((p) => [p.id, p.campo.tipo === 'file' ? undefined : p.valorInformado])))
+    Object.fromEntries((ajuste?.pendencias ?? []).map((p) => [p.id, p.campo.tipo === 'file' ? undefined
+      : p.alvo === 'disponibilidade' ? ajustarGrade((p.valorInformado ?? {}) as Record<string, ProDiaDisponibilidade>, tipoProfissionalAtivo.diasAtendimento) : p.valorInformado])))
   const [comentarios, setComentarios] = useState<Record<string, string>>({})
   const [recado, setRecado] = useState('')
 
@@ -190,7 +192,7 @@ function Correcao({ p, valor, onChange }: { p: PendenciaCadastro; valor: Pendenc
   const chave = p.alvo.split(':')[1]
   const v = typeof valor === 'string' ? valor || undefined : undefined
   if (p.alvo === 'disponibilidade') {
-    return <GradeDisponibilidade minimoHoras={tipoProfissionalAtivo.horasMinSemana} value={(valor ?? {}) as Record<string, ProDiaDisponibilidade>} onChange={onChange} />
+    return <GradeDisponibilidade dias={tipoProfissionalAtivo.diasAtendimento} minimoHoras={tipoProfissionalAtivo.horasMinSemana} maximoDia={tipoProfissionalAtivo.horasMaxDia} value={(valor ?? {}) as Record<string, ProDiaDisponibilidade>} onChange={onChange} />
   }
   if (p.alvo === 'video') return <VideoApresentacao valor={v ? { nome: v } : undefined} onChange={(x) => onChange(x?.nome)} />
   if (chave === 'id-selfie') return <SelfieCamera valor={v} onChange={onChange} />

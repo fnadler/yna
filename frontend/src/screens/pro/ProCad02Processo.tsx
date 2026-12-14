@@ -22,6 +22,7 @@ import { GravarVideo, ParceiroContabil } from './CadastroPartes'
 type EtapaStatus = 'concluido' | 'atual' | 'aguardando' | 'acao' | 'nao-iniciado'
 type Situacao =
   | 'enviado-inicial' | 'aguardando' | 'enviado' | 'expirado'                        // análise do cadastro
+  | 'em-espera'                                                                      // aprovado, sem demanda para a entrevista
   | 'empresa-pendente' | 'empresa-expirada' | 'empresa-validacao' | 'ajuste-empresa' | 'empresa-reenviado' // empresa depois da aprovação
   | 'habilitado'
 
@@ -44,6 +45,7 @@ export function ProCad02Processo() {
 
   const daEmpresa = ajuste?.fase === 'empresa'
   const situacao: Situacao = etapa === 'habilitado' ? 'habilitado'
+    : etapa === 'em-espera' ? 'em-espera'
     : etapa === 'empresa-validacao'
       ? (daEmpresa && ajuste?.situacao === 'aguardando' ? 'ajuste-empresa'
         : daEmpresa && ajuste?.situacao === 'enviado' ? 'empresa-reenviado'
@@ -53,16 +55,18 @@ export function ProCad02Processo() {
     : ajuste?.situacao ?? 'enviado-inicial'
   const n = ajuste?.pendencias.length ?? 0
   const ajustes = n === 1 ? '1 ajuste' : `${n} ajustes`
-  const aprovado = etapa !== 'analise'
+  // Aprovado na análise e na entrevista (em espera, falta a entrevista).
+  const aprovado = etapa !== 'analise' && etapa !== 'em-espera'
   // A etapa "Empresa" aparece para quem não tem empresa (ou foi aprovado sem ela).
   const comEtapaEmpresa = empresaDepois || (!aprovado && cadastro.temCnpj === false)
 
   const analise: { desc: string; status: EtapaStatus; rotulo?: string } = aprovado ? { desc: 'Cadastro e entrevista aprovados pela equipe.', status: 'concluido' }
+    : situacao === 'em-espera' ? { desc: 'Cadastro aprovado. A entrevista é agendada quando houver demanda por novos profissionais.', status: 'aguardando', rotulo: 'Em espera' }
     : situacao === 'aguardando' ? { desc: `A equipe pediu ${ajustes} no seu cadastro. Prazo até ${fmtData(ajuste?.rodada.prazo)}.`, status: 'acao' }
     : situacao === 'enviado' ? { desc: `Você enviou os ajustes em ${fmtData(ajuste?.rodada.respondidaEm)}. A equipe confere em até ${SLA_ANALISE_DIAS_UTEIS} dias úteis e avisa você por e-mail.`, status: 'aguardando' }
     : entrevista?.faltou ? { desc: 'Você não compareceu à entrevista. Fale com a equipe da YNA para combinar uma nova data.', status: 'acao', rotulo: 'Remarcar' }
     : entrevista ? { desc: `Entrevista por vídeo em ${fmtData(entrevista.data)}, às ${entrevista.hora}.`, status: 'atual' }
-    : { desc: `Nossa equipe confere os seus dados e documentos em até ${SLA_ANALISE_DIAS_UTEIS} dias úteis (até ${fmtData(respostaAte)}) e entra em contato para agendar uma entrevista com você.`, status: 'aguardando' }
+    : { desc: `Nossa equipe confere os seus dados e documentos em até ${SLA_ANALISE_DIAS_UTEIS} dias úteis (até ${fmtData(respostaAte)}). Se o cadastro for aprovado, a entrevista é agendada quando houver demanda por novos profissionais.`, status: 'aguardando' }
   const empresa: { desc: string; status: EtapaStatus; rotulo?: string } = situacao === 'habilitado' ? { desc: 'Empresa e conta conferidas pela equipe.', status: 'concluido' }
     : situacao === 'empresa-pendente' ? { desc: `Envie o cartão CNPJ e a conta no nome da empresa${prazoEmpresa ? ` até ${fmtData(prazoEmpresa)} (${diasEntre(HOJE, prazoEmpresa)} dias)` : ''}.`, status: 'atual' }
     : situacao === 'empresa-expirada' ? { desc: `O prazo para enviar a empresa terminou em ${fmtData(prazoEmpresa ?? undefined)}.`, status: 'acao', rotulo: 'Prazo vencido' }
@@ -96,10 +100,12 @@ export function ProCad02Processo() {
   const textos: Record<Exclude<Situacao, 'expirado'>, { rot: string; h1: React.ReactNode; p: string; icon: string }> = {
     'enviado-inicial': { rot: 'Cadastro enviado', icon: 'ph:paper-plane-tilt-bold', h1: <>Recebemos o seu<br /><span className="font-extrabold text-primary">cadastro.</span></>,
       p: cadastro.temCnpj === false
-        ? 'Nossa equipe vai revisar as suas informações e agendar uma entrevista com você. Como você ainda não tem empresa, ela fica para depois da aprovação.'
-        : 'Nossa equipe vai revisar as suas informações e agendar uma entrevista com você. Se estiver tudo certo, você fica habilitado para atender.' },
+        ? 'Nossa equipe vai revisar as suas informações. Se o cadastro for aprovado, a próxima etapa é uma entrevista, agendada quando houver demanda por novos profissionais. A empresa fica para depois.'
+        : 'Nossa equipe vai revisar as suas informações. Se o cadastro for aprovado, a próxima etapa é uma entrevista, agendada quando houver demanda por novos profissionais.' },
+    'em-espera': { rot: 'Cadastro aprovado', icon: 'ph:hourglass-medium-bold', h1: <>Seu cadastro foi<br /><span className="font-extrabold text-primary">aprovado.</span></>,
+      p: 'A próxima etapa é uma entrevista por vídeo. No momento, não temos demanda aberta para novos profissionais. Quando houver, entramos em contato por e-mail para agendar. Até lá, você não precisa fazer nada.' },
     aguardando: { rot: 'Ajustes pendentes', icon: 'ph:flag-bold', h1: <>Falta pouco<br /><span className="font-extrabold text-primary">para concluir.</span></>, p: `A equipe da YNA revisou o seu cadastro e precisa de ${ajustes}. Você tem até ${fmtData(ajuste?.rodada.prazo)} para enviar.` },
-    enviado: { rot: 'Ajustes enviados', icon: 'ph:paper-plane-tilt-bold', h1: <>Recebemos os<br /><span className="font-extrabold text-primary">seus ajustes.</span></>, p: 'Seu cadastro voltou para a análise da equipe. Se estiver tudo certo, seguimos para a entrevista.' },
+    enviado: { rot: 'Ajustes enviados', icon: 'ph:paper-plane-tilt-bold', h1: <>Recebemos os<br /><span className="font-extrabold text-primary">seus ajustes.</span></>, p: 'Seu cadastro voltou para a análise da equipe. Se estiver tudo certo, a próxima etapa é a entrevista, agendada quando houver demanda por novos profissionais.' },
     'empresa-expirada': { rot: 'Prazo vencido', icon: 'ph:timer-bold', h1: <>O prazo da<br /><span className="font-extrabold text-primary">empresa terminou.</span></>,
       p: 'O seu cadastro ficou parado porque a empresa não foi enviada no prazo. Se ainda quiser atender na YNA, fale com a equipe: podemos combinar um novo prazo.' },
     'empresa-pendente': { rot: 'Cadastro aprovado', icon: 'ph:check-circle-bold', h1: <>Seu cadastro foi<br /><span className="font-extrabold text-primary">aprovado.</span></>, p: 'Falta só a empresa. Quando ela estiver aberta, envie o cartão CNPJ e a conta no nome dela para começar a atender.' },
@@ -112,6 +118,7 @@ export function ProCad02Processo() {
   const emailAtual = (situacao === 'aguardando' || situacao === 'ajuste-empresa') && ajuste
     ? montarEmail('ajuste-solicitado', { nome: cadastro.nomeCompleto, pendencias: pend, prazo: ajuste.rodada.prazo, mensagem: ajuste.rodada.mensagem })
     : (situacao === 'enviado' || situacao === 'empresa-reenviado') && ajuste ? montarEmail('ajustes-recebidos', { nome: cadastro.nomeCompleto, pendencias: pend })
+    : situacao === 'em-espera' ? montarEmail('cadastro-em-espera', { nome: cadastro.nomeCompleto })
     : situacao === 'empresa-pendente' ? montarEmail('aguardando-empresa', { nome: cadastro.nomeCompleto, prazo: prazoEmpresa ?? undefined })
     : situacao === 'empresa-expirada' ? montarEmail('prazo-empresa-expirado', { nome: cadastro.nomeCompleto, prazo: prazoEmpresa ?? undefined })
     : situacao === 'habilitado' && abertura !== 'fechada' ? montarEmail('plataforma-aberta', { nome: cadastro.nomeCompleto })
@@ -132,6 +139,8 @@ export function ProCad02Processo() {
     else { setEtapa('empresa-pendente'); setEmpresaDepois(true); setPrazoEmpresa(somaDias(HOJE, mngConfigCadastro.prazoEmpresaDias)) }
   }
   const simularEntrevista = () => setEntrevista({ data: somaDiasUteis(HOJE, 2), hora: '10:00', link: 'https://meet.google.com/yna-ent-2026' })
+  // Sem demanda: cadastro aprovado, aguardando a YNA chamar para a entrevista.
+  const simularEspera = () => { setAjuste(null); setEntrevista(null); setEtapa('em-espera') }
   const simularLiberar = () => { setAjuste(null); setEtapa('habilitado') }
   // Plataforma aberta: antes de aparecer, ele confirma a agenda e o perfil.
   if (abertura === 'confirmar') textos.habilitado = { rot: 'Plataforma aberta', icon: 'ph:rocket-launch-bold', h1: <>A YNA abriu para os<br /><span className="font-extrabold text-primary">atendimentos.</span></>,
@@ -246,6 +255,8 @@ export function ProCad02Processo() {
                         {situacao === 'enviado-inicial' && !entrevista && <Button variant="secondary" size="sm" fullWidth iconLeft="ph:flag-bold" onClick={simularAjuste}>Pedido de ajuste da YNA</Button>}
                       </>
                     )}
+                    {(situacao === 'enviado-inicial' || situacao === 'enviado') && !entrevista && <Button variant="secondary" size="sm" fullWidth iconLeft="ph:hourglass-medium-bold" onClick={simularEspera}>Cadastro aprovado, em espera</Button>}
+                    {situacao === 'em-espera' && <Button variant="secondary" size="sm" fullWidth iconLeft="ph:calendar-check-bold" onClick={() => { setEtapa('analise'); simularEntrevista() }}>Entrevista agendada pela YNA</Button>}
                     {(situacao === 'aguardando' || situacao === 'ajuste-empresa') && <Button variant="secondary" size="sm" fullWidth iconLeft="ph:timer-bold" onClick={simularExpirar}>Fim do prazo de 15 dias</Button>}
                     {situacao === 'empresa-pendente' && <Button variant="secondary" size="sm" fullWidth iconLeft="ph:timer-bold" onClick={() => setPrazoEmpresa(somaDias(HOJE, -1))}>Fim do prazo da empresa</Button>}
                     {situacao === 'empresa-expirada' && <Button variant="secondary" size="sm" fullWidth iconLeft="ph:calendar-plus-bold" onClick={() => setPrazoEmpresa(somaDias(HOJE, 30))}>YNA prorroga o prazo (30 dias)</Button>}

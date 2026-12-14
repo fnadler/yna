@@ -12,6 +12,7 @@ export type SituacaoConta =
   | { tipo: 'ajuste'; ajuste: AjustePro }
   | { tipo: 'expirado'; ajuste: AjustePro }
   | { tipo: 'analise' }
+  | { tipo: 'em-espera' }
   | { tipo: 'empresa-pendente' }
   | { tipo: 'empresa-validacao' }
   | { tipo: 'ajuste-empresa'; ajuste: AjustePro }
@@ -48,6 +49,7 @@ export function contaPorEmail(email: string): ContaProfissional | undefined {
     if (a?.situacao === 'aguardando') return { ...base, situacao: { tipo: 'ajuste', ajuste: a } }
     if (a?.situacao === 'expirado') return { ...base, situacao: { tipo: 'expirado', ajuste: a } }
     if (sessao.etapa === 'habilitado') return { ...base, situacao: { tipo: 'habilitado' } }
+    if (sessao.etapa === 'em-espera') return { ...base, situacao: { tipo: 'em-espera' } }
     if (sessao.etapa === 'empresa-pendente') return { ...base, situacao: { tipo: 'empresa-pendente' } }
     if (sessao.etapa === 'empresa-validacao') return { ...base, situacao: { tipo: 'empresa-validacao' } }
     if (a?.situacao === 'enviado' || sessao.enviado) return { ...base, situacao: { tipo: 'analise' } }
@@ -63,6 +65,7 @@ export function contaPorEmail(email: string): ContaProfissional | undefined {
       const ajuste = ajusteDoProfissional(p.id)
       if (ajuste) return { ...base, situacao: ajuste.situacao === 'expirado' ? { tipo: 'expirado', ajuste } : { tipo: 'ajuste', ajuste } }
     }
+    if (p.status === 'em-espera') return { ...base, situacao: { tipo: 'em-espera' } }
     if (p.status === 'aprovado') return { ...base, situacao: { tipo: 'empresa-pendente' } }
     if (p.status === 'validacao') return { ...base, situacao: { tipo: 'empresa-validacao' } }
     if (p.status === 'validacao-ajuste') {

@@ -11,6 +11,7 @@ import { Toast } from '../../components/Toast'
 import { PAGE_MAX_W } from '../../lib/layout'
 import { useService } from '../../hooks/useService'
 import { mngProfissionalService, type MngTipoComVinculos } from '../../services/mng'
+import { resumoDias } from '../../data/diasAtendimento'
 import { nomesGraduacoes, pendenciasTipo } from '../../data/tiposProfissional'
 import { AREA_LABEL, STATUS_TIPO_LABEL, STATUS_TIPO_TONE } from './tipoProfissionalUi'
 import { TipoProfissionalModal } from './TipoProfissionalModal'
@@ -108,6 +109,7 @@ function CardTipo({ t, onAbrir }: { t: MngTipoComVinculos; onAbrir: () => void }
             <p className="truncate text-[12.5px] text-ink-secondary">
               {AREA_LABEL[t.area]} · {t.exigeConselho ? `Conselho ${t.conselho}` : 'Sem conselho'} · {t.duracaoMin} min · mín. {t.horasMinSemana} h/semana · máx. {t.horasMaxDia}/dia
             </p>
+            <p className="truncate text-[12px] text-ink-muted">{resumoDias(t.diasAtendimento)}</p>
           </div>
         </div>
         <Badge tone={STATUS_TIPO_TONE[t.status]}>{STATUS_TIPO_LABEL[t.status]}</Badge>

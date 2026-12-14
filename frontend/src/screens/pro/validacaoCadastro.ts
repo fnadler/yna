@@ -1,6 +1,6 @@
 import type { MngCampoCadastro, MngTipoProfissional, ProCadastro } from '../../types'
 import { HOJE, diasEntre, fmtData } from '../../data/ajustesCadastro'
-import { PRO_DIAS_SEMANA } from '../../data/proMock'
+import { PRO_DIAS_SEMANA, librasRespondida } from '../../data/proMock'
 import { totalSlots } from '../../components/GradeDisponibilidade'
 import {
   camposApresentacao, camposAtuacao, camposConta, camposExperiencia, camposGraduacao, camposHabilitacao,
@@ -116,7 +116,7 @@ export function problemasEtapa(step: number, f: ProCadastro, tipo: MngTipoProfis
       break
     case 7:
       out.push(...faltando(camposApresentacao(tipo), p))
-      if (!f.libras) out.push('Libras: diga se você é fluente em Libras ou se aceita atender com intérprete.')
+      if (!librasRespondida(f.libras)) out.push('Libras: diga se você é fluente em Libras.')
       if (f.idiomas.some((i) => !i.idioma || !i.nivel)) out.push('Idiomas: escolha o idioma e o nível, ou remova o item vazio.')
       break
     case 8: {

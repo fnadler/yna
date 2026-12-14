@@ -19,10 +19,11 @@ export function CardLayout({ exitTo, exitLabel, ajuda }: { exitTo?: string; exit
   )
 }
 
-/** A mesma composição, para telas fora de um layout de rota. */
+/** A mesma composição, para telas fora de um layout de rota. `overflow-x-clip`
+    (e não hidden) para elementos sticky funcionarem com a rolagem da página. */
 export function CardPagina({ exitTo, exitLabel, ajuda, children }: { exitTo?: string; exitLabel?: string; ajuda?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center overflow-x-hidden bg-yna-gradient px-5 py-6 lg:py-10">
+    <div className="flex min-h-dvh flex-col items-center overflow-x-clip bg-yna-gradient px-5 py-6 lg:py-10">
       <TopoSaida exitTo={exitTo} exitLabel={exitLabel} ajuda={ajuda} className="mb-4 max-w-xl lg:mb-6" />
       <div className="w-full max-w-xl">{children}</div>
     </div>

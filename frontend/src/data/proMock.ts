@@ -55,7 +55,7 @@ export const proCadastroDemo: ProCadastro = {
   idiomas: [
     { id: 'i2', idioma: 'Inglês', nivel: 'Avançado' },
   ],
-  libras: 'interprete',
+  libras: 'fluente',
   disponibilidade: {
     atendimento: {
       Seg: { active: true, times: ['09:00', '10:00', '11:00', '14:00', '15:00'] },
@@ -109,13 +109,15 @@ export const PRO_NIVEIS_FORMACAO = ['Graduação', 'Pós-graduação', 'Especial
 export const PRO_IDIOMAS = ['Inglês', 'Espanhol', 'Francês', 'Italiano', 'Alemão']
 export const PRO_LIBRAS: { v: ProLibras; l: string; curto: string }[] = [
   { v: 'fluente', l: 'Sim, sou fluente em Libras', curto: 'Fluente em Libras' },
-  { v: 'interprete', l: 'Não sou fluente, mas aceito atender o paciente com intérprete', curto: 'Atende com intérprete de Libras' },
   { v: 'nao', l: 'Não atendo em Libras', curto: 'Não atende em Libras' },
 ]
+/** Respostas antigas ("com intérprete") não existem mais e precisam ser refeitas. */
+export const librasRespondida = (v?: string) => PRO_LIBRAS.some((x) => x.v === v)
 export const rotuloLibras = (v?: ProLibras) => PRO_LIBRAS.find((x) => x.v === v)?.curto ?? '—'
 export const PRO_NIVEIS_IDIOMA = ['Básico', 'Intermediário', 'Avançado', 'Fluente', 'Nativo']
 export const PRO_DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-/** Horários de início dos atendimentos, de hora em hora (07h às 21h). */
+/** Horários de início padrão, de hora em hora (07h às 21h). Os permitidos a
+   cada tipo vêm de `horariosDoDia` (diasAtendimento.ts). */
 export const PRO_HORARIOS = Array.from({ length: 15 }, (_, i) => `${String(7 + i).padStart(2, '0')}:00`)
 
 /* Vídeos de onboarding (ativação da conta) — playlist da Academia YNA. */

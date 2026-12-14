@@ -14,6 +14,7 @@ export const EMAIL_TEMPLATE_LABEL: Record<EmailProTemplate, string> = {
   'ajustes-recebidos': 'Ajustes recebidos',
   'prazo-expirado': 'Prazo de ajuste expirado',
   'cadastro-aprovado': 'Cadastro aprovado',
+  'cadastro-em-espera': 'Aprovado · Validados',
   'aguardando-empresa': 'Aprovado · falta a empresa',
   'empresa-validada': 'Empresa conferida',
   'cadastro-reprovado': 'Encerramento (base de talentos)',
@@ -132,6 +133,20 @@ function corpoEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
           { tipo: 'recado', titulo: 'Próximo passo', texto: 'A plataforma ainda está sendo preparada para os atendimentos. Assim que ela for liberada, avisamos você por e-mail. Até lá, você não precisa fazer nada.' },
           { tipo: 'p', texto: 'Enquanto isso, você pode entrar na sua conta para rever o seu perfil e a sua agenda.' },
           { tipo: 'botao', texto: 'Acessar minha conta' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'cadastro-em-espera':
+      return {
+        assunto: 'Seu cadastro na YNA foi aprovado',
+        preheader: 'Entramos em contato para a entrevista quando houver demanda.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'A equipe da YNA analisou e aprovou o seu cadastro. Obrigado pelo cuidado ao preencher cada etapa.' },
+          { tipo: 'p', texto: 'A próxima etapa é uma entrevista por vídeo. No momento, não temos demanda aberta para novos profissionais, então o seu cadastro fica em espera.' },
+          { tipo: 'recado', titulo: 'Próximo passo', texto: 'Quando houver demanda, entramos em contato para agendar a entrevista. Até lá, você não precisa fazer nada.' },
+          { tipo: 'p', texto: 'A aprovação do cadastro não garante a contratação, que depende da entrevista e da demanda por profissionais.' },
+          { tipo: 'botao', texto: 'Acompanhar meu cadastro' },
           { tipo: 'nota', texto: AJUDA },
         ],
       }

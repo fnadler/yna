@@ -3,11 +3,13 @@ import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
 import { Sheet } from '../../components/Sheet'
 import { mngProfissionalService, temVinculos, type MngTipoComVinculos } from '../../services/mng'
+import { DIA_NOME, HORARIOS_CONFIGURAVEIS, diasAtendimentoPadrao, diasPermitidos, fimDoUltimo, horariosDoDia, resumoDias } from '../../data/diasAtendimento'
+import { PRO_DIAS_SEMANA } from '../../data/proMock'
 import { nomesGraduacoes, pendenciasTipo, type EtapaTipo } from '../../data/tiposProfissional'
-import type { MngCampoCadastro, MngTipoProfissional, MngTipoVinculos } from '../../types'
+import type { MngCampoCadastro, MngDiasAtendimento, MngTipoProfissional, MngTipoVinculos } from '../../types'
 import {
   AREA_LABEL, CAMPO_TIPO_LABEL, CAMPO_TIPO_ICON, CAMPO_COM_OPCOES,
-  Campo, Interruptor, OpcoesRadio, AcoesLinha, inputCls, mover, uid,
+  Campo, Interruptor, OpcoesRadio, AcoesLinha, SelectNativo, inputCls, mover, uid,
 } from './tipoProfissionalUi'
 import { BotaoAdicionar, CampoForm, GraduacoesAceitas, type Subtela } from './tipoProfissionalPartes'
 
@@ -22,7 +24,7 @@ const SEM_VINCULOS: MngTipoVinculos = { ativos: 0, emAnalise: 0, outros: 0, bene
 
 const novoTipo = (): MngTipoComVinculos => ({
   id: '', nome: '', descricao: '', area: 'mente', status: 'rascunho', exigeConselho: true, conselho: '',
-  duracaoMin: 50, horasMinSemana: 0, horasMaxDia: 10, graduacoesAceitas: [], campos: [], triagem: [], vinculos: SEM_VINCULOS,
+  duracaoMin: 50, horasMinSemana: 0, horasMaxDia: 10, diasAtendimento: diasAtendimentoPadrao(), graduacoesAceitas: [], campos: [], triagem: [], vinculos: SEM_VINCULOS,
 })
 
 /** Campos que só mudam por ação de situação (com confirmação e auditoria) — fora do "há alterações". */
@@ -414,6 +416,7 @@ function ResumoCriado({ criado, onAtualizado, onConcluir }: { criado: MngTipoCom
         <Resumo label="Duração do atendimento" value={`${criado.duracaoMin} min`} />
         <Resumo label="Mínimo semanal" value={`${criado.horasMinSemana} h`} />
         <Resumo label="Máximo por dia" value={`${criado.horasMaxDia} atendimentos`} />
+        <Resumo label="Dias e horários" value={resumoDias(criado.diasAtendimento)} />
         <Resumo label="Conselho" value={criado.exigeConselho ? criado.conselho : 'Não exige'} />
         <Resumo label="Graduações aceitas" value={nomesGraduacoes(criado.graduacoesAceitas).join(', ')} />
         <Resumo label="Campos específicos" value={String(criado.campos.length)} />
@@ -495,7 +498,66 @@ function EtapaIdentificacao({ t, set, base, afetados }: PropsEtapa) {
       {afetados > 0 && t.horasMaxDia > 0 && t.horasMaxDia < base.horasMaxDia && (
         <AvisoEdicao>Os atendimentos já agendados continuam valendo. O novo limite vale para os próximos agendamentos.</AvisoEdicao>
       )}
+      <DiasAtendimento valor={t.diasAtendimento} onChange={(diasAtendimento) => set({ diasAtendimento })} />
+      {afetados > 0 && reduziuDias(base.diasAtendimento, t.diasAtendimento) && (
+        <AvisoEdicao>Os atendimentos já agendados continuam valendo. Os dias e horários retirados deixam de aparecer na disponibilidade dos profissionais.</AvisoEdicao>
+      )}
     </div>
+  )
+}
+
+/** Algum horário que era permitido deixou de ser? */
+const reduziuDias = (antes: MngDiasAtendimento, depois: MngDiasAtendimento) =>
+  PRO_DIAS_SEMANA.some((d) => { const agora = horariosDoDia(depois, d); return horariosDoDia(antes, d).some((h) => !agora.includes(h)) })
+
+/** Dias da semana em que os profissionais do tipo podem se cadastrar, com o
+    primeiro e o último horário de início de cada dia. */
+function DiasAtendimento({ valor, onChange }: { valor: MngDiasAtendimento; onChange: (v: MngDiasAtendimento) => void }) {
+  const setDia = (d: string, patch: Partial<MngDiasAtendimento[string]>) => onChange({ ...valor, [d]: { ...valor[d], ...patch } })
+  const ativos = PRO_DIAS_SEMANA.filter((d) => valor[d].ativo)
+  const primeiro = ativos[0]
+  const iguais = ativos.every((d) => valor[d].inicio === valor[primeiro].inicio && valor[d].fim === valor[primeiro].fim)
+  const repetir = () => onChange(Object.fromEntries(PRO_DIAS_SEMANA.map((d) => [d, valor[d].ativo ? { ...valor[d], inicio: valor[primeiro].inicio, fim: valor[primeiro].fim } : valor[d]])))
+  const total = diasPermitidos(valor).reduce((n, d) => n + horariosDoDia(valor, d).length, 0)
+  const horas = HORARIOS_CONFIGURAVEIS.map((h) => ({ v: h, l: h }))
+  return (
+    <fieldset>
+      <legend className="text-[13px] font-semibold text-ink">Dias e horários de atendimento</legend>
+      <p className="mb-2 mt-0.5 text-[12px] leading-snug text-ink-secondary">No cadastro, o profissional só consegue marcar disponibilidade nestes dias, entre o primeiro e o último horário. O último horário é o de início: às 21:00, o atendimento vai até as 22h.</p>
+      <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+        {PRO_DIAS_SEMANA.map((d) => {
+          const x = valor[d]
+          const invalido = x.ativo && x.inicio > x.fim
+          return (
+            <li key={d} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
+              <label className="flex w-28 shrink-0 cursor-pointer items-center gap-2.5 py-1.5 text-[13.5px] font-medium text-ink">
+                <input type="checkbox" checked={x.ativo} onChange={(e) => setDia(d, { ativo: e.target.checked })} className="h-4 w-4 accent-primary" />
+                {DIA_NOME[d]}
+              </label>
+              {x.ativo ? (
+                <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-secondary">
+                  <span className="flex items-center gap-2"><span className="w-[68px] sm:w-auto">Primeiro às</span>
+                  <span className="block w-[104px]"><SelectNativo aria-label={`${DIA_NOME[d]}: primeiro horário`} value={x.inicio} onChange={(inicio) => setDia(d, { inicio })} opcoes={horas} /></span></span>
+                  <span className="flex items-center gap-2"><span className="w-[68px] sm:w-auto">último às</span>
+                  <span className="block w-[104px]"><SelectNativo aria-label={`${DIA_NOME[d]}: último horário`} value={x.fim} onChange={(fim) => setDia(d, { fim })} opcoes={horas} /></span></span>
+                  {invalido
+                    ? <span role="alert" className="font-medium text-danger-ink">O último precisa ser depois do primeiro.</span>
+                    : <span className="text-ink-muted">até as {fimDoUltimo(x.fim)}</span>}
+                </div>
+              ) : <span className="text-[12.5px] text-ink-muted">Sem atendimento</span>}
+            </li>
+          )
+        })}
+      </ul>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-secondary">
+        <span>{total} {total === 1 ? 'horário liberado' : 'horários liberados'} por semana.</span>
+        {ativos.length > 1 && !iguais && (
+          <button type="button" onClick={repetir} className="inline-flex items-center gap-1 font-medium text-primary hover:underline dark:text-primary-300">
+            <Icon icon="ph:copy-bold" width={13} aria-hidden /> Usar o horário de {DIA_NOME[primeiro].toLowerCase()} em todos os dias marcados
+          </button>
+        )}
+      </div>
+    </fieldset>
   )
 }
 

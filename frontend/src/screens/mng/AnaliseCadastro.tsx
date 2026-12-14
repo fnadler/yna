@@ -20,7 +20,7 @@ import { ComunicacaoCard, SituacaoAjuste, abrirPendencia, emailDe } from './Pend
 const inputCls = 'w-full rounded border-[1.5px] border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-primary'
 
 export const DECISAO_LABEL: Record<MngDecisaoCadastro['tipo'], string> = {
-  'aprovar-cadastro': 'Cadastro aprovado', aprovar: 'Profissional aprovado', ajuste: 'Devolvido para ajuste', reprovar: 'Reprovado', reabrir: 'Análise reaberta',
+  'aprovar-cadastro': 'Cadastro aprovado, avançou para a entrevista', 'aprovar-espera': 'Cadastro aprovado, em Validados', 'chamar-entrevista': 'Chamado para a entrevista', aprovar: 'Profissional aprovado', ajuste: 'Devolvido para ajuste', reprovar: 'Reprovado', reabrir: 'Análise reaberta',
   'prorrogar-empresa': 'Prazo da empresa prorrogado', inativar: 'Conta inativada', reativar: 'Conta reativada',
 }
 /** Decisões tomadas pela coluna da análise (as demais têm ações próprias). */
@@ -134,7 +134,7 @@ export function PainelAnalise({ d, onMudou }: { d: MngProfissionalDetalhe; onMud
         <>
           {(d.status === 'requer-ajuste' || d.status === 'expirado') && <SituacaoAjuste d={d} />}
           {d.status === 'reprovado' && d.analise.decisoes.length > 0 && <Reprovado d={d} onReabrir={() => setDecisao('reabrir')} />}
-          {d.status === 'entrevista' && <EtapaEntrevista d={d} onMudou={onMudou} onDecidir={setDecisao} />}
+          {(d.status === 'entrevista' || d.status === 'em-espera') && <EtapaEntrevista d={d} onMudou={onMudou} onDecidir={setDecisao} />}
         </>
       )}
       {rodadaRespondida && (
@@ -281,12 +281,12 @@ function Conclusao({ d, obs, setObs, onDecidir }: { d: MngProfissionalDetalhe; o
     <section className="rounded-lg border border-border bg-surface p-4">
       <h3 className="font-heading text-[14px] font-semibold text-ink">Concluir a análise</h3>
       <p className="mb-3 mt-0.5 text-[12.5px] leading-snug text-ink-secondary">
-        {paraEnviar ? `Revisão concluída com ${plural(paraEnviar, 'pendência', 'pendências')}. Devolva para o profissional corrigir ou reprove ${d.fase === 'empresa' ? 'o profissional' : 'o cadastro'}.` : 'Revisão concluída, sem pendências.'}
+        {paraEnviar ? `Revisão concluída com ${plural(paraEnviar, 'pendência', 'pendências')}. Devolva para o profissional corrigir ou reprove ${d.fase === 'empresa' ? 'o profissional' : 'o cadastro'}.` : d.fase === 'empresa' ? 'Revisão concluída, sem pendências.' : 'Revisão concluída, sem pendências. Ao aprovar, você escolhe se o profissional avança para a entrevista ou fica em Validados.'}
       </p>
       <label className="block">
         <span className="mb-1 block text-[12.5px] font-semibold text-ink">Observação geral</span>
         <textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} className={inputCls}
-          placeholder={paraEnviar ? 'Ex.: seu cadastro está quase pronto. Falta só regularizar os itens abaixo.' : 'Ex.: documentação completa; seguir para a entrevista.'} />
+          placeholder={paraEnviar ? 'Ex.: seu cadastro está quase pronto. Falta só regularizar os itens abaixo.' : 'Ex.: documentação completa, bom perfil para atender adultos.'} />
         <span className="mt-1 block text-[11.5px] leading-snug text-ink-muted">Ao devolver para ajuste, o profissional recebe este texto por e-mail. Ao aprovar ou reprovar, ele fica só no registro interno.</span>
       </label>
       <div className="mt-3 flex flex-col gap-2">
@@ -308,12 +308,13 @@ function Conclusao({ d, obs, setObs, onDecidir }: { d: MngProfissionalDetalhe; o
 function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void>; onDecidir: (t: TipoDecisao) => void }) {
   const salvo = d.analise.entrevista
   const [e, setE] = useState<MngEntrevista>(salvo)
-  const [editando, setEditando] = useState<'agenda' | 'resultado' | null>(salvo.status === 'a-agendar' ? 'agenda' : null)
+  const [editando, setEditando] = useState<'agenda' | 'resultado' | null>(salvo.status === 'a-agendar' && d.status !== 'em-espera' ? 'agenda' : null)
   const faltas = salvo.faltas ?? 0
   const semRemarcar = faltas >= ENTREVISTA_MAX_FALTAS
   const [confirmarFalta, setConfirmarFalta] = useState(false)
   const [salvando, setSalvando] = useState(false)
-  const aprovadoEm = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro')?.em
+  const aprovadoEm = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro' || x.tipo === 'aprovar-espera')?.em
+  const emEspera = d.status === 'em-espera'
   const salvar = async (novo: MngEntrevista) => {
     setSalvando(true)
     await mngProfissionalService.salvarEntrevista(d.id, novo)
@@ -327,7 +328,7 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
     <>
       <section className="rounded-lg border border-success/30 bg-success-bg p-4">
         <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-success-ink"><Icon icon="ph:check-circle-bold" width={17} aria-hidden /> Cadastro aprovado{aprovadoEm ? ` em ${fmtData(aprovadoEm)}` : ''}</p>
-        <p className="mt-1 text-[12.5px] leading-snug text-ink">Próxima etapa: a entrevista. Depois dela, a decisão final habilita o profissional.</p>
+        <p className="mt-1 text-[12.5px] leading-snug text-ink">{emEspera ? 'Validado: sem demanda aberta quando o cadastro foi aprovado. Quando houver, agende a entrevista para o profissional avançar.' : 'Próxima etapa: a entrevista. Depois dela, a decisão final habilita o profissional.'}</p>
       </section>
 
       <section className="rounded-lg border border-border bg-surface p-4">
@@ -338,16 +339,20 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
           </Badge>
         </div>
 
+        {emEspera && editando === null && (
+          <Button fullWidth className="mt-3" iconLeft="ph:calendar-plus-bold" onClick={() => setEditando('agenda')}>Agendar entrevista</Button>
+        )}
+
         {editando === 'agenda' && (
           <div className="mt-3 flex flex-col gap-3">
-            <p className="text-[12.5px] leading-snug text-ink-secondary">Combine o horário por WhatsApp ou e-mail ({d.cadastro.telefone ? `${d.cadastro.telefone} · ` : ''}{d.cadastro.email}) e registre aqui. Ao salvar, o profissional recebe por e-mail a data, a hora e o link da chamada.</p>
+            <p className="text-[12.5px] leading-snug text-ink-secondary">Combine o horário por WhatsApp ou e-mail ({d.cadastro.telefone ? `${d.cadastro.telefone} · ` : ''}{d.cadastro.email}) e registre aqui. Ao salvar, o profissional recebe por e-mail a data, a hora e o link da chamada{emEspera ? ', e passa para a etapa de entrevista' : ''}.</p>
             <div className="grid grid-cols-[1fr_110px] gap-2">
               <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Data</span><input type="date" value={e.data ?? ''} onChange={(ev) => setE((x) => ({ ...x, data: ev.target.value }))} className={inputCls} /></label>
               <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Hora</span><input type="time" value={e.hora ?? ''} onChange={(ev) => setE((x) => ({ ...x, hora: ev.target.value }))} className={inputCls} /></label>
             </div>
             <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Link da chamada</span><input type="url" value={e.link ?? ''} onChange={(ev) => setE((x) => ({ ...x, link: ev.target.value }))} className={inputCls} placeholder="https://meet.google.com/..." /></label>
             <div className="flex justify-end gap-2">
-              {salvo.status === 'agendada' && <Button size="sm" variant="ghost" onClick={() => { setE(salvo); setEditando(null) }}>Cancelar</Button>}
+              {(salvo.status === 'agendada' || emEspera) && <Button size="sm" variant="ghost" onClick={() => { setE(salvo); setEditando(null) }}>Cancelar</Button>}
               <Button size="sm" iconLeft="ph:calendar-check-bold" disabled={!e.data || !e.hora || !/^https?:\/\/\S+\.\S+/.test(e.link ?? '') || salvando} onClick={() => void salvar({ ...e, status: 'agendada' })}>{salvo.status === 'a-agendar' ? 'Agendar e avisar' : 'Remarcar e avisar'}</Button>
             </div>
           </div>
@@ -556,19 +561,22 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [previa, setPrevia] = useState(false)
+  // Fim da análise: avançar para a entrevista ou deixar em espera (sem opção pré-marcada).
+  const [destino, setDestino] = useState<'aprovar-cadastro' | 'aprovar-espera' | null>(null)
   if (!tipo) return null
   const m = motivo ?? texto
   const ajuste = tipo === 'ajuste'
   const comTexto = tipo !== 'aprovar' && tipo !== 'reabrir'
   const daEmpresa = d.fase === 'empresa'
   const titulo = { 'aprovar-cadastro': 'Aprovar cadastro', aprovar: daEmpresa ? 'Habilitar profissional' : 'Aprovar profissional', ajuste: 'Devolver para ajuste', reprovar: d.status === 'empresa-expirada' ? 'Encerrar cadastro' : daEmpresa ? 'Reprovar profissional' : 'Reprovar cadastro', reabrir: 'Reabrir análise' }[tipo]
-  const fechar = () => { setMotivo(null); setErro(null); setPrevia(false); onClose() }
+  const fechar = () => { setMotivo(null); setErro(null); setPrevia(false); setDestino(null); onClose() }
   const confirmar = async () => {
+    if (tipo === 'aprovar-cadastro' && !destino) return
     setSalvando(true)
-    const r = await mngProfissionalService.decidir(d.id, tipo, m, d.fase)
+    const r = await mngProfissionalService.decidir(d.id, tipo === 'aprovar-cadastro' ? destino! : tipo, m, d.fase)
     setSalvando(false)
     if (!r.ok) { setErro(r.erro); return }
-    setMotivo(null); setPrevia(false)
+    setMotivo(null); setPrevia(false); setDestino(null)
     await onDecidido()
   }
   const rascunhos = d.analise.pendencias.filter((p) => p.status === 'rascunho')
@@ -577,6 +585,7 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
   const emailPrevia = ajuste
     ? emailDe({ ...d, analise: { ...d.analise, rodadas: [...d.analise.rodadas, { numero, enviadaEm: HOJE, prazo, mensagem: m.trim() || undefined, por: '' }], pendencias: d.analise.pendencias.map((p) => (p.status === 'rascunho' ? { ...p, rodada: numero, status: 'aberta' as const } : p)) } }, { template: 'ajuste-solicitado', rodada: numero, em: HOJE })
     : tipo === 'aprovar' ? emailDe(d, { template: daEmpresa ? 'empresa-validada' : d.cadastro.temCnpj ? 'cadastro-aprovado' : 'aguardando-empresa', em: HOJE, prazo: somaDias(HOJE, mngConfigCadastro.prazoEmpresaDias) })
+    : tipo === 'aprovar-cadastro' && destino === 'aprovar-espera' ? emailDe(d, { template: 'cadastro-em-espera', em: HOJE })
     : tipo === 'reprovar' ? emailDe(d, { template: 'cadastro-reprovado', em: HOJE, prazo: somaDias(HOJE, PRAZO_ESCOLHA_BASE_DIAS) })
     : null
 
@@ -584,7 +593,7 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
     <Modal open title={titulo} onClose={fechar} size={ajuste || previa ? 'lg' : 'default'}>
       <div className="flex flex-col gap-4">
         <p className="text-[13.5px] leading-relaxed text-ink-secondary">
-          {tipo === 'aprovar-cadastro' && <>A análise do cadastro de {d.nome} termina sem pendências. A próxima etapa é a <strong className="text-ink">entrevista</strong>: combine o horário com o profissional e registre aqui.</>}
+          {tipo === 'aprovar-cadastro' && <>A análise do cadastro de {d.nome} termina sem pendências. O que fazer com o cadastro aprovado?</>}
           {tipo === 'aprovar' && daEmpresa && <>A empresa e a conta foram conferidas e {d.nome} fica habilitado(a) para atender. Como a plataforma ainda não foi liberada para os atendimentos, o e-mail avisa que ele(a) será comunicado(a) quando ela abrir.</>}
           {tipo === 'aprovar' && !daEmpresa && (d.cadastro.temCnpj
             ? <>{d.nome} fica habilitado(a) para atender e a conta fica ativa. Como a plataforma ainda não foi liberada para os atendimentos, o e-mail avisa que ele(a) será comunicado(a) quando ela abrir.</>
@@ -593,6 +602,26 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
           {tipo === 'reprovar' && <>{d.status === 'empresa-expirada' && <>O prazo para enviar a empresa venceu e o cadastro será encerrado. </>}O profissional recebe um e-mail neutro: neste momento não será possível incluí-lo no quadro de profissionais. <strong className="text-ink">O e-mail não traz o motivo nem fala em reprovação.</strong> Ele escolhe se mantém os dados na base de talentos ou se pede a exclusão; sem escolha em {PRAZO_ESCOLHA_BASE_DIAS} dias, os dados são excluídos. Você pode reabrir a análise depois, enquanto os dados existirem.</>}
           {tipo === 'reabrir' && <>O cadastro volta para “Em análise”, com o checklist como está.</>}
         </p>
+        {tipo === 'aprovar-cadastro' && (
+          <div role="radiogroup" aria-label="Destino do cadastro aprovado" className="flex flex-col gap-2">
+            {([
+              ['aprovar-cadastro', 'ph:video-camera-bold', 'Avançar para a entrevista', 'Há demanda por profissionais. Na próxima tela, você registra a data e o link, e o profissional é avisado por e-mail.'],
+              ['aprovar-espera', 'ph:seal-check-bold', 'Aprovar e deixar em Validados', 'Sem demanda agora. O cadastro fica na aba Validados e o profissional recebe um e-mail. A entrevista pode ser agendada quando você quiser.'],
+            ] as const).map(([v, icon, l, desc]) => {
+              const on = destino === v
+              return (
+                <button key={v} type="button" role="radio" aria-checked={on} onClick={() => { setDestino(v); setPrevia(false); setErro(null) }}
+                  className={`flex items-start gap-3 rounded-lg border-[1.5px] px-3.5 py-3 text-left transition-colors ${on ? 'border-primary bg-primary-50' : 'border-border bg-surface hover:border-border-strong'}`}>
+                  <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] ${on ? 'border-primary' : 'border-border-strong'}`}>{on && <span className="h-2 w-2 rounded-full bg-primary" />}</span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-ink"><Icon icon={icon} width={15} aria-hidden /> {l}</span>
+                    <span className="mt-0.5 block text-[12.5px] leading-snug text-ink-secondary">{desc}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
         {ajuste && (
           <div className="rounded-lg border border-border">
             <p className="border-b border-border bg-surface-2/60 px-3 py-2 text-[12px] font-semibold text-ink">Rodada {numero} · {plural(rascunhos.length, 'campo', 'campos')}</p>
@@ -627,8 +656,8 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
         {erro && <p role="alert" className="text-[12.5px] font-medium text-danger-ink">{erro}</p>}
         <div className="flex gap-2">
           <Button variant="ghost" onClick={fechar}>Cancelar</Button>
-          <Button fullWidth variant={tipo === 'reprovar' ? 'danger' : 'primary'} iconLeft={ajuste ? 'ph:paper-plane-tilt-bold' : undefined} disabled={salvando || (tipo === 'reprovar' && !m.trim())} onClick={() => void confirmar()}>
-            {salvando ? 'Enviando…' : ajuste ? 'Enviar pedido de ajuste' : titulo}
+          <Button fullWidth variant={tipo === 'reprovar' ? 'danger' : 'primary'} iconLeft={ajuste ? 'ph:paper-plane-tilt-bold' : undefined} disabled={salvando || (tipo === 'reprovar' && !m.trim()) || (tipo === 'aprovar-cadastro' && !destino)} onClick={() => void confirmar()}>
+            {salvando ? 'Enviando…' : ajuste ? 'Enviar pedido de ajuste' : destino === 'aprovar-cadastro' ? 'Aprovar e ir para a entrevista' : destino === 'aprovar-espera' ? 'Aprovar e deixar em Validados' : titulo}
           </Button>
         </div>
       </div>
@@ -648,7 +677,7 @@ function Aviso({ titulo, texto, icon }: { titulo: string; texto: string; icon: s
 
 /** Cadastro visto como histórico: quando foi aprovado e o resultado da entrevista. */
 function ResumoCadastro({ d }: { d: MngProfissionalDetalhe }) {
-  const aprovCad = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro')
+  const aprovCad = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro' || x.tipo === 'aprovar-espera')
   const aprov = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar')
   const e = d.analise.entrevista
   return (

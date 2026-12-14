@@ -285,6 +285,8 @@ export const mngProfissionais: MngProfissional[] = [
   { id: 'p-15', nome: 'Paula Rezende', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/165402', uf: 'SP', email: 'paula.rezende@ex.com', status: 'reprovado', initials: 'PR', palette: 'pink', linhasTeoricas: ['Humanista'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-7', nome: 'Tiago Mota', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 04/061200', uf: 'MG', email: 'tiago@ex.com', status: 'reprovado', initials: 'TM', palette: 'yellow', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-16', nome: 'Otávio Ramos', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/158802', uf: 'SP', email: 'otavio.ramos@ex.com', status: 'aprovado', initials: 'OR', palette: 'lavender', fotoUrl: '', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-17', nome: 'Vanessa Prates', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 06/149377', uf: 'SP', email: 'vanessa.prates@ex.com', status: 'em-espera', initials: 'VP', palette: 'pink', fotoUrl: '', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
+  { id: 'p-18', nome: 'Igor Menezes', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 03/017745', uf: 'BA', email: 'igor.menezes@ex.com', status: 'em-espera', initials: 'IM', palette: 'lavender', fotoUrl: '', linhasTeoricas: ['Humanista'], clientesRecorrentes: 0, sessoesRealizadas: 0, qualidadeGeral: 0, avaliacao: 0 },
   { id: 'p-6', nome: 'Rafael Dias', tipo: 'psicologo', tipoLabel: 'Psicólogo', conselho: 'CRP 09/051220', uf: 'PE', email: 'rafael@ex.com', status: 'inativo', initials: 'RD', palette: 'yellow', linhasTeoricas: ['TCC'], clientesRecorrentes: 0, sessoesRealizadas: 63, qualidadeGeral: 82, avaliacao: 4.5 },
 ]
 
@@ -297,8 +299,8 @@ export const mngConvitesProfissional: MngConviteProfissional[] = [
   { id: 'cv-4', nome: 'Juliana Castro', email: 'juliana.castro@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-24', expiraEm: '2026-07-01', convidadoPor: 'Adriana Küster' },
   { id: 'cv-5', nome: 'Pedro Henrique Alves', email: 'pedro.alves@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-22', expiraEm: '2026-06-29', convidadoPor: 'Fernanda Rocha' },
   // Criaram a conta e estão preenchendo o cadastro (ainda não enviaram).
-  { id: 'cv-7', nome: 'Gabriel Rocha', email: 'gabriel.rocha@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-18', expiraEm: '2026-06-25', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-06-19', etapaCadastro: 3, ultimoAcessoEm: '2026-06-24' },
-  { id: 'cv-8', nome: 'Patrícia Moura', email: 'patricia.moura@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-08', expiraEm: '2026-06-15', convidadoPor: 'Fernanda Rocha', contaCriadaEm: '2026-06-09', etapaCadastro: 6, ultimoAcessoEm: '2026-06-12', lembreteEm: '2026-06-19' },
+  { id: 'cv-7', nome: 'Gabriel Rocha', email: 'gabriel.rocha@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-18', expiraEm: '2026-06-25', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-06-19', etapaCadastro: 3, ultimoAcessoEm: '2026-06-24', itensAdiados: ['foto-perfil'] },
+  { id: 'cv-8', nome: 'Patrícia Moura', email: 'patricia.moura@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-08', expiraEm: '2026-06-15', convidadoPor: 'Fernanda Rocha', contaCriadaEm: '2026-06-09', etapaCadastro: 6, ultimoAcessoEm: '2026-06-12', itensAdiados: ['conselho-certidao', 'diploma'] },
   { id: 'cv-6', nome: 'Renata Siqueira', email: 'renata.s@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-11', expiraEm: '2026-06-18', convidadoPor: 'Adriana Küster' },
 ]
 
@@ -312,13 +314,13 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
   const grad = { nome: p.nome, curso: str('grad-curso'), instituicao: str('grad-instituicao'), conclusao: str('grad-conclusao') }
   const razao = `${p.initials} Psicologia Ltda.`
   Object.assign(perfil, {
-    genero: ['p-1', 'p-3', 'p-5', 'p-9', 'p-11', 'p-12', 'p-14', 'p-15'].includes(p.id) ? 'Feminino' : 'Masculino',
+    genero: ['p-1', 'p-3', 'p-5', 'p-9', 'p-11', 'p-12', 'p-14', 'p-15', 'p-17'].includes(p.id) ? 'Feminino' : 'Masculino',
     'id-documento-tipo': 'CNH',
     'id-documento': docIdentidadeFrente('CNH', pessoa),
     'id-documento-verso': docIdentidadeVerso('CNH', pessoa),
     // Beatriz: selfie de outra pessoa — caso para testar a divergência.
     'id-selfie': selfie(p.id === 'p-3' ? 'pink' : p.palette),
-    'foto-perfil': p.fotoUrl ?? fotoPerfil(p.palette),
+    'foto-perfil': p.fotoUrl || fotoPerfil(p.palette),
     'conselho-carteira': `carteira-crp-${p.nome.split(' ')[0].toLowerCase()}.pdf`,
     'conselho-certidao': certidaoRegularidade({ nome: p.nome, registro: str('c1'), uf: p.uf, conselho: 'CRP', inscricao: str('conselho-inscricao') }),
     'grad-diploma-tipo': 'Impresso',
@@ -327,16 +329,18 @@ function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
     'exp-curriculo': curriculo({ nome: p.nome, curso: grad.curso, instituicao: grad.instituicao }),
   })
   // Lucas e Larissa ainda não têm empresa: Lucas está em entrevista; Larissa foi aprovada e a YNA aguarda a empresa.
-  const semCnpj = p.id === 'p-8' || p.id === 'p-14' || p.id === 'p-16'
+  const semCnpj = p.id === 'p-8' || p.id === 'p-14' || p.id === 'p-16' || p.id === 'p-18'
   return {
     ...demo, nomeCompleto: p.nome, email: p.email, perfil,
-    libras: p.id === 'p-5' ? 'fluente' : 'interprete',
+    libras: p.id === 'p-5' ? 'fluente' : 'nao',
     instagram: `@${p.nome.split(' ')[0].toLowerCase()}.psi`, pixChave: `financeiro@${p.initials.toLowerCase()}psicologia.com.br`,
     formacoes: demo.formacoes.map((f) => ({ ...f, comprovante: f.emAndamento ? undefined : certificadoCurso({ nome: p.nome, curso: f.curso, instituicao: f.instituicao, fim: f.fim }) })),
     ...(semCnpj
       ? { temCnpj: false, cnpj: '', razaoSocial: '', cartaoCnpj: undefined }
       : { razaoSocial: razao, cartaoCnpj: cartaoCnpj({ cnpj: demo.cnpj, razao, nome: p.nome }) }),
     // O vídeo de apresentação faz parte do cadastro.
+    // Deram ciência das condições antes de ver a oferta do parceiro contábil.
+    cienciaParceiroEm: p.id === 'p-14' ? '2026-06-12' : p.id === 'p-18' ? '2026-06-08' : undefined,
     videoApresentacao: { nome: `apresentacao-${p.nome.split(' ')[0].toLowerCase()}.mp4`, duracao: p.id === 'p-3' ? 41 : 84 },
   }
 }
@@ -350,6 +354,7 @@ const DATAS_ETAPA: Record<string, { desde?: string; habilitado?: string }> = {
   'p-1': { habilitado: '2026-05-12' }, 'p-2': { habilitado: '2026-05-20' }, 'p-5': { habilitado: '2026-06-02' }, 'p-6': { habilitado: '2026-04-28' },
   'p-3': { desde: '2026-06-19' }, 'p-4': { desde: '2026-06-24' }, 'p-10': { desde: '2026-06-25' }, 'p-9': { desde: '2026-06-18' },
   'p-11': { desde: '2026-05-27' }, 'p-8': { desde: '2026-06-23' }, 'p-12': { desde: '2026-06-24' }, 'p-13': { desde: '2026-06-16' },
+  'p-17': { desde: '2026-06-02' }, 'p-18': { desde: '2026-06-15' },
   'p-14': { desde: '2026-06-22' }, 'p-16': { desde: '2026-04-14' }, 'p-15': { desde: '2026-06-20' }, 'p-7': { desde: '2026-06-18' },
 }
 for (const p of mngProfissionais) { p.etapaDesde ??= DATAS_ETAPA[p.id]?.desde; p.habilitadoEm ??= DATAS_ETAPA[p.id]?.habilitado }
@@ -371,12 +376,12 @@ export const mngProfissionalDetalhe = (id: string): MngProfissionalDetalhe | und
 }
 
 export const PROF_STATUS_LABEL: Record<MngProfissional['status'], string> = {
-  ativo: 'Ativo', 'para-analise': 'Para análise', 'em-analise': 'Em análise', 'requer-ajuste': 'Aguardando ajuste', expirado: 'Ajuste expirado', entrevista: 'Em entrevista',
+  ativo: 'Ativo', 'para-analise': 'Para análise', 'em-analise': 'Em análise', 'requer-ajuste': 'Aguardando ajuste', expirado: 'Ajuste expirado', 'em-espera': 'Validado', entrevista: 'Em entrevista',
   aprovado: 'Aguardando empresa', 'empresa-expirada': 'Prazo da empresa vencido', validacao: 'Empresa para conferir', 'validacao-ajuste': 'Ajuste na empresa', reprovado: 'Reprovado', inativo: 'Inativo',
 }
 
 export const PROF_STATUS_TONE: Record<MngProfissional['status'], 'success' | 'primary' | 'warning' | 'danger' | 'neutral'> = {
-  ativo: 'success', 'para-analise': 'primary', 'em-analise': 'warning', 'requer-ajuste': 'warning', expirado: 'neutral', entrevista: 'primary', validacao: 'primary', 'validacao-ajuste': 'warning',
+  ativo: 'success', 'para-analise': 'primary', 'em-analise': 'warning', 'requer-ajuste': 'warning', expirado: 'neutral', 'em-espera': 'neutral', entrevista: 'primary', validacao: 'primary', 'validacao-ajuste': 'warning',
   aprovado: 'neutral', 'empresa-expirada': 'danger', reprovado: 'danger', inativo: 'neutral',
 }
 
@@ -420,6 +425,19 @@ export const mngAnalises: Record<string, MngAnaliseCadastro> = {
     entrevista: { status: 'agendada', data: '2026-06-29', hora: '14:00', link: 'https://meet.google.com/yna-lmor-829', por: 'Fernanda Rocha' },
     decisoes: [{ tipo: 'aprovar-cadastro', por: 'Fernanda Rocha', em: '2026-06-23' }],
     pendencias: [], rodadas: [], emails: [],
+  },
+  // Vanessa e Igor: cadastro aprovado sem demanda aberta, em espera pela entrevista.
+  'p-17': {
+    itens: itensCom('verificado', 'Adriana Küster', '2026-06-02'),
+    entrevista: { status: 'a-agendar' },
+    decisoes: [{ tipo: 'aprovar-espera', motivo: 'Bom perfil para adultos. Chamar quando abrir demanda em SP.', por: 'Adriana Küster', em: '2026-06-02' }],
+    pendencias: [], rodadas: [], emails: [{ id: 'em-17-1', template: 'cadastro-em-espera', em: '2026-06-02' }],
+  },
+  'p-18': {
+    itens: { ...itensCom('verificado', 'Fernanda Rocha', '2026-06-15'), empresa: { status: 'pendente' } },
+    entrevista: { status: 'a-agendar' },
+    decisoes: [{ tipo: 'aprovar-espera', por: 'Fernanda Rocha', em: '2026-06-15' }],
+    pendencias: [], rodadas: [], emails: [{ id: 'em-18-1', template: 'cadastro-em-espera', em: '2026-06-15' }],
   },
   // Tiago (reprovado).
   'p-7': {

@@ -92,7 +92,7 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
   const recarregar = async () => { const n = await mngProfissionalService.get(p.id); if (n) setP(n) }
   // Fluxo de análise: mostra o cadastro (triagem) com o checklist de verificação,
   // em vez dos dados de operação.
-  const emAnalise = (['para-analise', 'em-analise', 'requer-ajuste', 'expirado', 'entrevista', 'aprovado', 'empresa-expirada', 'validacao', 'validacao-ajuste', 'reprovado'] as const).some((s) => s === p.status)
+  const emAnalise = (['para-analise', 'em-analise', 'requer-ajuste', 'expirado', 'em-espera', 'entrevista', 'aprovado', 'empresa-expirada', 'validacao', 'validacao-ajuste', 'reprovado'] as const).some((s) => s === p.status)
   // Aprovado sem empresa: a conferência da empresa é a aba principal; o cadastro fica como histórico.
   const faseEmpresa = (['aprovado', 'empresa-expirada', 'validacao', 'validacao-ajuste'] as const).some((s) => s === p.status)
   const [aba, setAba] = useState<'empresa' | 'cadastro'>('empresa')
@@ -537,6 +537,7 @@ function SecaoEmpresa({ d, editavel, onVerificar, onMudou, onAbrirCartao }: {
         {dado('conta', 'Conta com dígito', c.conta)}
         {dado('pixChave', 'Chave PIX', c.pixChave, true)}
       </div>
+      <CienciaParceiro em={c.cienciaParceiroEm} />
     </Secao>
   )
 }
@@ -552,10 +553,22 @@ function EmpresaReview({ d, editavel, onVerificar, onMudou }: { d: MngProfission
             ? `O prazo para enviar a empresa terminou em ${fmtData(d.analise.prazoEmpresa)} sem o envio.`
             : `O profissional ainda não enviou a empresa (prazo até ${fmtData(d.analise.prazoEmpresa)}). Ele foi indicado ao parceiro contábil (Dr. Finanças) para abrir o CNPJ.`}
         </p>
+        <CienciaParceiro em={d.cadastro.cienciaParceiroEm} />
       </Secao>
     )
   }
   return <div className="mt-1 flex flex-col gap-4"><SecaoEmpresa d={d} editavel={editavel} onVerificar={onVerificar} onMudou={onMudou} /></div>
+}
+
+/** Ciência dada antes de ver a oferta do parceiro contábil: abrir empresa não garante a contratação. */
+function CienciaParceiro({ em }: { em?: string }) {
+  if (!em) return null
+  return (
+    <p className="mt-3 flex items-start gap-2 text-[12.5px] leading-snug text-ink-secondary">
+      <Icon icon="ph:check-square-bold" width={15} className="mt-px shrink-0 text-success-ink" aria-hidden />
+      Em {fmtData(em)}, antes de ver a oferta do Dr. Finanças, declarou ciência de que abrir empresa não garante a contratação pela YNA.
+    </p>
+  )
 }
 
 function Subtitulo({ children }: { children: React.ReactNode }) {

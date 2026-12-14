@@ -854,7 +854,7 @@ export interface ProCadastro {
   contratoSocial?: string; banco: string; agencia: string; conta: string; pixChave: string
   // Perfil público
   instagram: string; cursos: ProCursoCert[]; idiomas: ProIdioma[]
-  /** Atendimento em Libras: fluente, aceita atender com intérprete, ou não atende. */
+  /** Atendimento em Libras: fluente ou não atende. */
   libras?: ProLibras
   /** Vídeo de apresentação: arquivo gravado ou enviado. */
   videoApresentacao?: { nome: string; duracao?: number }
@@ -862,9 +862,12 @@ export interface ProCadastro {
      ITENS_ADIAVEIS, ou `cert-<id da formação>`). Ficam pendentes e
      bloqueiam o envio do cadastro até serem enviados. */
   adiados?: string[]
+  /** Quando deu ciência, antes de ver a oferta do parceiro contábil, de que
+     abrir empresa não garante a contratação pela YNA (data ISO). */
+  cienciaParceiroEm?: string
 }
 
-export type ProLibras = 'fluente' | 'interprete' | 'nao'
+export type ProLibras = 'fluente' | 'nao'
 
 /** Campo customizável do cadastro do profissional (formulário flexível). */
 export type MngCampoTipo =
@@ -954,6 +957,11 @@ export interface MngTipoVinculos {
 
 /** Tipo de profissional — define a triagem e os campos do cadastro (§8.5). */
 
+/** Janela de um dia da semana: `inicio` e `fim` são os horários de INÍCIO do
+   primeiro e do último atendimento (fim 21:00 = atende até as 22h). */
+export interface MngDiaAtendimento { ativo: boolean; inicio: string; fim: string }
+/** Por dia da semana (chaves de PRO_DIAS_SEMANA). */
+export type MngDiasAtendimento = Record<string, MngDiaAtendimento>
 export interface MngTipoProfissional {
   id: string
   nome: string
@@ -970,8 +978,11 @@ export interface MngTipoProfissional {
   /** Mínimo de horas semanais que o profissional precisa disponibilizar
      para se habilitar (cada horário da grade de disponibilidade = 1 hora). */
   horasMinSemana: number
-  /** Máximo de horários (atendimentos) por dia na grade de disponibilidade. */
+  /** Máximo de atendimentos agendados por dia. Não limita a grade: o
+     profissional marca todos os horários livres e a trava é no agendamento. */
   horasMaxDia: number
+  /** Dias e horários em que os profissionais deste tipo podem se cadastrar. */
+  diasAtendimento: MngDiasAtendimento
   /** Ids das graduações que habilitam o profissional neste tipo (catálogo
      mngGraduacoes). O curso, a instituição, a conclusão e o diploma são
      obrigatórios para todos os tipos, na etapa Formação. */
@@ -989,11 +1000,12 @@ export interface MngTipoProfissional {
 
 /** Ciclo do profissional — uma aprovação só: para análise → em análise →
    (requer ajuste → expirado, se o prazo de 15 dias passar) → entrevista
-   (cadastro aprovado) → ativo. Quem foi aprovado sem empresa fica em
+   (cadastro aprovado) → ativo. Sem demanda aberta, o cadastro aprovado fica
+   em 'em-espera' até a YNA agendar a entrevista. Quem foi aprovado sem empresa fica em
    'aprovado' (aguardando a empresa) → validacao (a YNA confere a empresa e
    os dados bancários; pode voltar em validacao-ajuste) → ativo. */
 /** 'expirado' e 'empresa-expirada' são derivados (prazo vencido), não gravados. */
-export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'expirado' | 'entrevista' | 'aprovado' | 'empresa-expirada' | 'validacao' | 'validacao-ajuste' | 'reprovado' | 'inativo'
+export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'expirado' | 'em-espera' | 'entrevista' | 'aprovado' | 'empresa-expirada' | 'validacao' | 'validacao-ajuste' | 'reprovado' | 'inativo'
 export interface MngProfissional {
   id: string
   nome: string
@@ -1019,6 +1031,8 @@ export interface MngProfissional {
   agendaConfirmadaEm?: string
   /** Aprovado sem empresa: até quando pode enviá-la (derivado da análise da empresa, na listagem). */
   prazoEmpresa?: string
+  /** Em entrevista: situação e data (derivado da análise, na listagem). */
+  entrevista?: Pick<MngEntrevista, 'status' | 'data' | 'hora'>
 }
 
 /** Convite enviado pelo Manager para o profissional criar o cadastro.
@@ -1043,8 +1057,8 @@ export interface MngConviteProfissional {
   contaCriadaEm?: string
   etapaCadastro?: number
   ultimoAcessoEm?: string
-  /** Último lembrete enviado a quem está com o cadastro em preenchimento. */
-  lembreteEm?: string
+  /** Em preenchimento: itens que marcou como "Enviar depois". */
+  itensAdiados?: string[]
   /** Preenchidos quando o profissional envia o cadastro. */
   cadastradoEm?: string
   profissionalId?: string
@@ -1075,7 +1089,7 @@ export interface MngEntrevista {
 }
 /** aprovar-cadastro: fim da análise do cadastro, segue para a entrevista ·
    aprovar: depois da entrevista, habilita (ou aguarda a empresa). */
-export interface MngDecisaoCadastro { tipo: 'aprovar-cadastro' | 'aprovar' | 'ajuste' | 'reprovar' | 'reabrir' | 'prorrogar-empresa' | 'inativar' | 'reativar'; motivo?: string; por: string; em: string }
+export interface MngDecisaoCadastro { tipo: 'aprovar-cadastro' | 'aprovar-espera' | 'chamar-entrevista' | 'aprovar' | 'ajuste' | 'reprovar' | 'reabrir' | 'prorrogar-empresa' | 'inativar' | 'reativar'; motivo?: string; por: string; em: string }
 export interface MngAnaliseCadastro {
   /** Verificação por grupo (os grupos dependem da fase). */
   itens: Record<string, MngVerificacao>
@@ -1136,7 +1150,7 @@ export interface RodadaAjuste {
   /** Comentário geral do profissional ao reenviar. */
   comentario?: string
 }
-export type EmailProTemplate = 'ajuste-solicitado' | 'lembrete-ajuste' | 'ajustes-recebidos' | 'prazo-expirado' | 'cadastro-aprovado' | 'aguardando-empresa' | 'empresa-validada' | 'cadastro-reprovado'
+export type EmailProTemplate = 'ajuste-solicitado' | 'lembrete-ajuste' | 'ajustes-recebidos' | 'prazo-expirado' | 'cadastro-aprovado' | 'cadastro-em-espera' | 'aguardando-empresa' | 'empresa-validada' | 'cadastro-reprovado'
   | 'entrevista-agendada' | 'entrevista-falta' | 'lembrete-empresa' | 'prazo-empresa-expirado' | 'conta-inativada' | 'conta-reativada' | 'plataforma-aberta'
 export interface EmailEnviado {
   id: string

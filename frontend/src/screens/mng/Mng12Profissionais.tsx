@@ -21,30 +21,41 @@ import { EmailPreview } from '../../components/EmailPreview'
 import type { MngProfissional, MngProfStatus } from '../../types'
 import { ConvidarProfissionalModal } from './ConvidarProfissionalModal'
 import { ConvitesProfissionais, conviteAberto } from './ConvitesProfissionais'
+import { CadastrosEmAndamento } from './CadastrosEmAndamento'
 import { CardsStatus, type CardStatusDef } from './CardsStatus'
 
-/* Etapas do profissional, uma por aba:
+/* Etapas do profissional, uma por aba, da última para a primeira:
    - Habilitados: atendendo (ativos) ou fora de atendimento (inativos);
-   - Em habilitação: análise do cadastro, ajustes, entrevista ou reprovados;
    - Aguardando empresa: aprovados sem empresa, que ainda vão enviá-la (a
      YNA confere a empresa e a conta antes de habilitar);
-   - Convidados: receberam o convite e ainda não enviaram o cadastro. */
-type Aba = 'habilitados' | 'habilitacao' | 'empresa' | 'convidados'
+   - Em entrevista: cadastro aprovado, chamado para a entrevista;
+   - Validados: cadastro aprovado, sem demanda aberta para a entrevista;
+   - Em habilitação: análise do cadastro, ajustes ou reprovados;
+   - Em cadastro: criaram a conta e ainda não enviaram o cadastro;
+   - Convidados: receberam o convite e ainda não criaram a conta. */
+type Aba = 'habilitados' | 'empresa' | 'entrevista' | 'espera' | 'habilitacao' | 'em-cadastro' | 'convidados'
+/** Abas de quem já enviou o cadastro (as demais vêm dos convites). */
+type AbaProf = Exclude<Aba, 'em-cadastro' | 'convidados'>
 const ABAS: { valor: Aba; label: string; icon: string }[] = [
   { valor: 'habilitados', label: 'Habilitados', icon: 'ph:user-check-bold' },
-  { valor: 'habilitacao', label: 'Em habilitação', icon: 'ph:clipboard-text-bold' },
   { valor: 'empresa', label: 'Aguardando empresa', icon: 'ph:buildings-bold' },
+  { valor: 'entrevista', label: 'Em entrevista', icon: 'ph:video-camera-bold' },
+  { valor: 'espera', label: 'Validados', icon: 'ph:seal-check-bold' },
+  { valor: 'habilitacao', label: 'Em habilitação', icon: 'ph:clipboard-text-bold' },
+  { valor: 'em-cadastro', label: 'Em cadastro', icon: 'ph:note-pencil-bold' },
   { valor: 'convidados', label: 'Convidados', icon: 'ph:envelope-simple-bold' },
 ]
-export const ABA_DO_STATUS: Record<MngProfStatus, Exclude<Aba, 'convidados'>> = {
+export const ABA_DO_STATUS: Record<MngProfStatus, AbaProf> = {
   ativo: 'habilitados', inativo: 'habilitados',
-  'para-analise': 'habilitacao', 'em-analise': 'habilitacao', 'requer-ajuste': 'habilitacao', expirado: 'habilitacao', entrevista: 'habilitacao', reprovado: 'habilitacao',
+  'para-analise': 'habilitacao', 'em-analise': 'habilitacao', 'requer-ajuste': 'habilitacao', expirado: 'habilitacao', reprovado: 'habilitacao',
+  'em-espera': 'espera', entrevista: 'entrevista',
   aprovado: 'empresa', 'empresa-expirada': 'empresa', validacao: 'empresa', 'validacao-ajuste': 'empresa',
 }
+const dataEntrevista = (p: MngProfissional) => `${p.entrevista?.data ?? ''}${p.entrevista?.hora ?? ''}`
 /** Chave de filtro do status (o prazo expirado conta como "Em ajuste"). */
 const chaveStatus = (s: MngProfStatus): MngProfStatus => (s === 'expirado' ? 'requer-ajuste' : s)
 
-const CARDS: Record<Exclude<Aba, 'convidados'>, CardStatusDef<MngProfStatus>[]> = {
+const CARDS: Record<AbaProf, CardStatusDef<MngProfStatus>[]> = {
   habilitados: [
     { valor: 'ativo', label: 'Ativos', titulo: 'Atendendo na plataforma', icon: 'ph:check-circle-bold', tom: 'success' },
     { valor: 'inativo', label: 'Inativos', titulo: 'Habilitados, fora de atendimento', icon: 'ph:pause-circle-bold', tom: 'neutral' },
@@ -53,9 +64,11 @@ const CARDS: Record<Exclude<Aba, 'convidados'>, CardStatusDef<MngProfStatus>[]> 
     { valor: 'para-analise', label: 'Para análise', titulo: 'Cadastro enviado, análise não iniciada', icon: 'ph:tray-bold', tom: 'primary' },
     { valor: 'em-analise', label: 'Em análise', icon: 'ph:hourglass-medium-bold', tom: 'warning' },
     { valor: 'requer-ajuste', label: 'Em ajuste', titulo: 'Aguardando ajuste do profissional (inclui prazo expirado)', icon: 'ph:arrow-u-up-left-bold', tom: 'warning' },
-    { valor: 'entrevista', label: 'Em entrevista', titulo: 'Cadastro aprovado, na etapa de entrevista', icon: 'ph:video-camera-bold', tom: 'primary' },
     { valor: 'reprovado', label: 'Reprovados', icon: 'ph:x-circle-bold', tom: 'danger' },
   ],
+  // Uma situação só: sem cartões de filtro.
+  entrevista: [],
+  espera: [],
   empresa: [
     { valor: 'aprovado', label: 'Sem empresa', titulo: 'Aprovados que ainda não enviaram a empresa', icon: 'ph:hourglass-medium-bold', tom: 'neutral' },
     { valor: 'validacao', label: 'Para conferir', titulo: 'Empresa enviada, aguardando a conferência da YNA', icon: 'ph:buildings-bold', tom: 'primary' },
@@ -86,11 +99,13 @@ export function Mng12Profissionais() {
   const setAba = (a: Aba) => { setParams(a === 'habilitados' ? {} : { aba: a }, { replace: true }); setStatusFiltro('todos'); limparFiltros() }
 
   const all = profs.status === 'success' ? profs.data : []
-  const abertos = (convites.status === 'success' ? convites.data : []).filter(conviteAberto)
-  const naAba = (a: Aba, tipo?: string) => (a === 'convidados'
-    ? abertos.filter((c) => !tipo || c.tipo === tipo).length
+  const todosConvites = convites.status === 'success' ? convites.data : []
+  const abertos = todosConvites.filter(conviteAberto)
+  const preenchendo = todosConvites.filter((c) => c.status === 'em-cadastro')
+  const naAba = (a: Aba, tipo?: string) => (a === 'convidados' || a === 'em-cadastro'
+    ? (a === 'convidados' ? abertos : preenchendo).filter((c) => !tipo || c.tipo === tipo).length
     : all.filter((p) => ABA_DO_STATUS[p.status] === a && (!tipo || p.tipo === tipo)).length)
-  const daAba = useMemo(() => all.filter((p) => p.tipo === tipoSel && aba !== 'convidados' && ABA_DO_STATUS[p.status] === aba), [all, tipoSel, aba])
+  const daAba = useMemo(() => all.filter((p) => p.tipo === tipoSel && ABA_DO_STATUS[p.status] === aba), [all, tipoSel, aba])
 
   const counts = useMemo(() => {
     const c: Partial<Record<MngProfStatus, number>> = {}
@@ -109,6 +124,9 @@ export function Mng12Profissionais() {
   ).sort((a, b) => (aba === 'habilitacao'
       // Reprovados saem da fila: vão para o fim; o resto, do mais antigo na etapa.
       ? Number(a.status === 'reprovado') - Number(b.status === 'reprovado') || (a.etapaDesde ?? '9').localeCompare(b.etapaDesde ?? '9')
+    // Entrevista: primeiro quem ainda não tem data, depois pela data marcada.
+    : aba === 'entrevista' ? dataEntrevista(a).localeCompare(dataEntrevista(b))
+    : aba === 'espera' ? (a.etapaDesde ?? '9').localeCompare(b.etapaDesde ?? '9')
     : aba === 'empresa' ? (a.prazoEmpresa ?? '9').localeCompare(b.prazoEmpresa ?? '9') : 0)), [daAba, statusFiltro, uf, linha, nome, comLinha, aba])
   const ativosFiltro = [nome !== '', uf !== 'todos', comLinha && linha !== 'todos'].filter(Boolean).length
 
@@ -122,13 +140,13 @@ export function Mng12Profissionais() {
         />
 
         {/* Abas por etapa — mesmo padrão de abas de Fatores de risco */}
-        <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1 sm:flex" role="tablist" aria-label="Etapas">
+        <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1 sm:grid-cols-3 xl:grid-cols-4 min-[1340px]:flex" role="tablist" aria-label="Etapas">
           {ABAS.map((t) => {
             const n = naAba(t.valor)
             return (
               <button key={t.valor} role="tab" aria-selected={aba === t.valor} onClick={() => setAba(t.valor)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 font-heading text-sm font-semibold transition-all ${aba === t.valor ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'}`}>
-                <Icon icon={t.icon} width={15} aria-hidden className="shrink-0" />
+                className={`flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 font-heading text-[13px] font-semibold min-[1340px]:px-1.5 transition-all ${aba === t.valor ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'}`}>
+                <Icon icon={t.icon} width={15} aria-hidden className="hidden shrink-0 sm:block min-[1340px]:hidden" />
                 <span className="truncate">{t.label}</span>
                 {n > 0 && <span className="rounded-pill bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">{n}</span>}
               </button>
@@ -155,8 +173,22 @@ export function Mng12Profissionais() {
 
         {aba === 'convidados' ? (
           <ConvitesProfissionais convites={convites} tipoSel={tipoSel} />
+        ) : aba === 'em-cadastro' ? (
+          <CadastrosEmAndamento key={tipoSel} convites={convites} tipoSel={tipoSel} />
         ) : (<>
-          <CardsStatus cards={CARDS[aba]} contagem={counts} selecionado={statusFiltro} onSelecionar={setStatusFiltro} />
+          {CARDS[aba].length > 0 && <CardsStatus cards={CARDS[aba]} contagem={counts} selecionado={statusFiltro} onSelecionar={setStatusFiltro} />}
+          {aba === 'entrevista' && (
+            <p className="mb-4 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink-secondary">
+              <Icon icon="ph:info-bold" width={14} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
+              Cadastros aprovados, na etapa de entrevista. A lista começa por quem ainda não tem data e segue pela data marcada.
+            </p>
+          )}
+          {aba === 'espera' && (
+            <p className="mb-4 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink-secondary">
+              <Icon icon="ph:info-bold" width={14} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
+              Cadastros aprovados sem demanda aberta para novos profissionais. Abra o profissional para agendar a entrevista. A lista começa por quem foi aprovado há mais tempo.
+            </p>
+          )}
           {aba === 'habilitacao' && (
             <p className="-mt-1 mb-4 flex items-center gap-1.5 text-[12.5px] text-ink-secondary">
               <Icon icon="ph:timer-bold" width={14} className="text-ink-muted" aria-hidden />
@@ -228,7 +260,7 @@ export function Mng12Profissionais() {
                 </div>
               ) : (
                 <div className="rounded-lg border border-border bg-surface px-4 py-10 text-center text-sm text-ink-secondary">
-                  {daAba.length === 0 ? `Nenhum profissional ${({ habilitados: 'habilitado', habilitacao: 'em habilitação', empresa: 'aguardando empresa' } as const)[aba]} neste tipo.` : 'Nenhum profissional para os filtros selecionados.'}
+                  {daAba.length === 0 ? `Nenhum profissional ${({ habilitados: 'habilitado', habilitacao: 'em habilitação', entrevista: 'em entrevista', espera: 'validado', empresa: 'aguardando empresa' } as const)[aba]} neste tipo.` : 'Nenhum profissional para os filtros selecionados.'}
                 </div>
               )}
             </>
@@ -250,7 +282,7 @@ export function Mng12Profissionais() {
 
 /** Informação da etapa na linha: dias na análise (prazo de SLA_ANALISE_DIAS_UTEIS dias úteis),
    prazo da empresa ou data de habilitação e confirmação da agenda. */
-function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: Exclude<Aba, 'convidados'>; plataformaAberta: boolean }) {
+function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: AbaProf; plataformaAberta: boolean }) {
   const linha = (texto: string, sub?: string, cls = 'text-ink-secondary') => (
     <div className="hidden shrink-0 text-right sm:block">
       <p className={`text-[12.5px] font-medium ${cls}`}>{texto}</p>
@@ -262,6 +294,19 @@ function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: Excl
     if (!sla || p.status === 'reprovado') return null
     const dias = sla.dias === 0 ? 'Chegou hoje' : `Há ${sla.dias} ${sla.dias === 1 ? 'dia útil' : 'dias úteis'}`
     return linha(dias, sla.atrasado ? 'Fora do prazo de análise' : `Na etapa desde ${fmtData(p.etapaDesde)}`, sla.atrasado ? 'text-danger-ink' : 'text-ink-secondary')
+  }
+  if (aba === 'entrevista') {
+    const e = p.entrevista
+    const quando = e?.data ? `${fmtData(e.data)}${e.hora ? ` às ${e.hora}` : ''}` : undefined
+    if (!quando) return linha('Entrevista a agendar', undefined, 'text-warning-ink')
+    return e!.status === 'realizada' ? linha('Entrevista realizada', `${quando} · aguardando a decisão`, 'text-success-ink')
+      : e!.status === 'nao-compareceu' ? linha('Não compareceu', quando, 'text-danger-ink')
+      : linha(quando, 'Entrevista agendada')
+  }
+  if (aba === 'espera') {
+    if (!p.etapaDesde) return null
+    const dias = diasEntre(p.etapaDesde, MNG_TODAY)
+    return linha(dias === 0 ? 'Desde hoje' : `Há ${dias} ${dias === 1 ? 'dia' : 'dias'}`, `Aprovado em ${fmtData(p.etapaDesde)}`)
   }
   if (aba === 'empresa') {
     if (!p.prazoEmpresa || (p.status !== 'aprovado' && p.status !== 'empresa-expirada')) return null

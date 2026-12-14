@@ -51,7 +51,8 @@ export function ProEntrar() {
     if (s.tipo === 'rascunho' && continuar) { setRascunho({ etapa: Number(continuar), em: s.em }); navigate('/pro/cadastro/etapas', { state: { retomar: true } }); return }
     if (s.tipo === 'rascunho') { setRascunho({ etapa: s.etapa, em: s.em }); navigate('/pro/cadastro/intro'); return }
     if (s.tipo === 'ajuste' || s.tipo === 'expirado') { setAjuste(s.ajuste); navigate('/pro/cadastro/ajustes'); return }
-    if (s.tipo === 'analise') { navigate('/pro/cadastro/processo'); return }
+    if (s.tipo === 'em-espera') { setEtapa('em-espera'); navigate('/pro/cadastro/processo'); return }
+    if (s.tipo === 'analise') { setEtapa('analise'); navigate('/pro/cadastro/processo'); return }
     if (s.tipo === 'empresa-pendente') { setEtapa('empresa-pendente'); setEmpresaDepois(true); updateCadastro({ temCnpj: false }); navigate('/pro/cadastro/processo'); return }
     if (s.tipo === 'empresa-validacao') { setEtapa('empresa-validacao'); setEmpresaDepois(true); navigate('/pro/cadastro/processo'); return }
     if (s.tipo === 'ajuste-empresa') { setEtapa('empresa-validacao'); setEmpresaDepois(true); setAjuste(s.ajuste); navigate('/pro/cadastro/ajustes'); return }

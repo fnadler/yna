@@ -81,10 +81,11 @@ export interface AjustePro {
   /** De onde vêm as pendências: análise do cadastro ou da empresa enviada depois. */
   fase?: 'habilitacao' | 'empresa'
 }
-/** analise: cadastro enviado, com a YNA · empresa-pendente: aprovado, falta
+/** analise: cadastro enviado, com a YNA · em-espera: cadastro aprovado, sem
+   demanda aberta para a entrevista · empresa-pendente: aprovado, falta
    enviar a empresa · empresa-validacao: empresa enviada, a YNA confere ·
    habilitado: pode atender (quando a plataforma abrir). */
-export type EtapaPro = 'analise' | 'empresa-pendente' | 'empresa-validacao' | 'habilitado'
+export type EtapaPro = 'analise' | 'em-espera' | 'empresa-pendente' | 'empresa-validacao' | 'habilitado'
 
 /** Cadastro em branco; só os dados da conta são mantidos. */
 const cadastroVazio = (conta: Pick<ProCadastro, 'nomeCompleto' | 'cpf' | 'email' | 'telefone'>): ProCadastro => ({
