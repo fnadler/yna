@@ -1,17 +1,18 @@
 import type {
-  MngGestor, MngEmpresa, MngContatoMaster, MngTicket, MngCockpit,
+  MngGestor, MngPermissao, MngEmpresa, MngContatoMaster, MngTicket, MngCockpit,
   MngDepartamentoEmpresa, MngContatoEmpresa, MngUsuarioRh,
   MngTipoProfissional, MngTipoVinculos, MngTipoEvento, MngGraduacao, MngProfissional, MngProfissionalDetalhe,
-  MngConviteProfissional, MngVerifStatus, MngEntrevista, MngDecisaoCadastro, MngProfStatus, PendenciaCadastro, GrupoVerif, FaseAnalise, MngCampoCadastro, EmailEnviado
+  MngConviteProfissional, MngVerifStatus, MngEntrevista, MngDecisaoCadastro, MngProfStatus, PendenciaCadastro, GrupoVerif, FaseAnalise, MngCampoCadastro, EmailEnviado, MngAcaoPendente
 } from '../types'
 import {
   mngGestores, mngEmpresas, mngTickets, mngCockpit, MNG_TODAY,
   mngDepartamentosEmpresa, mngContatosEmpresa, mngUsuariosRh,
   mngTiposProfissional, mngProfissionais, mngProfissionalDetalhe, mngConvitesProfissional, analiseDe, analiseEmpresaDe,
-  mngConfigCadastro, lembretesEmpresa, PRAZO_ESCOLHA_BASE_DIAS,
+  mngConfigCadastro, lembretesEmpresa, PRAZO_ESCOLHA_BASE_DIAS, podeEntrevistar, mngGestorAtual,
 } from '../data/mngMock'
+import { PERMISSOES_DO_PERFIL, ehSuperAdmin } from '../data/permissoes'
 import { guardarRegrasDisponibilidade, mngGraduacoes, pendenciasTipo, slugGraduacao } from '../data/tiposProfissional'
-import { LEMBRETES_AJUSTE_DIAS, PRAZO_AJUSTE_DIAS, SLA_ANALISE_DIAS_UTEIS, diasUteisEntre, pendenciaEmAberto, rodadaAtual, rodadaExpirada, somaDias as somaDiasAjuste } from '../data/ajustesCadastro'
+import { ENTREVISTA_MAX_FALTAS, LEMBRETES_AJUSTE_DIAS, PRAZO_AJUSTE_DIAS, SLA_ANALISE_DIAS_UTEIS, diasUteisEntre, pendenciaEmAberto, rodadaAtual, rodadaExpirada, somaDias as somaDiasAjuste } from '../data/ajustesCadastro'
 
 /* Camada de serviços do Manager / Backoffice YNA — mockada, com latência
    simulada. As assinaturas espelham a futura API REST; trocar o corpo por
@@ -178,7 +179,9 @@ export const temVinculos = (v: MngTipoVinculos) => v.ativos + v.emAnalise + v.ou
 
 export type MngTipoComVinculos = MngTipoProfissional & { vinculos: MngTipoVinculos }
 export type AcaoSituacaoTipo = 'ativar' | 'inativar' | 'arquivar' | 'restaurar'
-const USUARIO_MANAGER = 'Adriana Küster' // usuário logado no protótipo (Super-Admin)
+/** Usuário logado no protótipo: assina as ações. Muda em "Ver como esta pessoa". */
+let usuarioAtual: MngGestor = mngGestorAtual
+export const definirUsuarioAtual = (g: MngGestor) => { usuarioAtual = g }
 
 const normGrad = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 export type MngGraduacaoUso = MngGraduacao & { tipos: { id: string; nome: string }[] }
@@ -249,6 +252,35 @@ export function slaAnalise(p: MngProfissional): { dias: number; atrasado: boolea
   return { dias, atrasado: ETAPAS_COM_SLA.includes(p.status) && dias > SLA_ANALISE_DIAS_UTEIS }
 }
 
+/** O que o Manager precisa fazer agora. Sem ação quando a vez é do profissional
+   (ajuste, inclusive vencido, e envio da empresa no prazo), quando a entrevista
+   ainda vai acontecer ou quando falta demanda (Validados). */
+export function acaoManager(p: MngProfissional): MngAcaoPendente | undefined {
+  if (p.status === 'para-analise' || p.status === 'em-analise') {
+    const atrasada = slaAnalise(p)?.atrasado
+    if (analiseDe(p.id).pendencias.some((x) => x.status === 'respondida')) return { grupo: 'ajustes', label: 'Conferir os ajustes recebidos', atrasada }
+    return { grupo: 'analise', label: p.status === 'para-analise' ? 'Iniciar a análise' : 'Concluir a análise', atrasada }
+  }
+  if (p.status === 'entrevista') {
+    const e = analiseDe(p.id).entrevista
+    if (e.status === 'a-agendar') return { grupo: 'entrevista', label: 'Agendar a entrevista' }
+    if (e.status === 'realizada') return { grupo: 'entrevista', label: 'Decidir após a entrevista' }
+    if (e.status === 'nao-compareceu') return { grupo: 'entrevista', label: (e.faltas ?? 0) >= ENTREVISTA_MAX_FALTAS ? 'Encerrar por faltas' : 'Remarcar a entrevista' }
+    return e.data && e.data <= MNG_TODAY ? { grupo: 'entrevista', label: 'Registrar o resultado da entrevista', atrasada: e.data < MNG_TODAY } : undefined
+  }
+  if (p.status === 'validacao') return { grupo: 'empresa', label: 'Conferir a empresa' }
+  if (p.status === 'empresa-expirada') return { grupo: 'empresa', label: 'Prorrogar o prazo ou encerrar', atrasada: true }
+  return undefined
+}
+
+/** Respostas dos campos do tipo marcados como filtro no Manager. */
+function respostasFiltro(p: MngProfissional): Record<string, string[]> {
+  const campos = mngTiposProfissional.find((t) => t.id === p.tipo)?.campos.filter((c) => c.filtroManager) ?? []
+  if (!campos.length) return {}
+  const perfil = mngProfissionalDetalhe(p.id)?.cadastro.perfil ?? {}
+  return Object.fromEntries(campos.map((c) => { const v = perfil[c.id]; return [c.id, Array.isArray(v) ? v : v ? [v] : []] }))
+}
+
 let seqPend = 100
 const novoEmail = (template: EmailEnviado['template'], em: string, extra: Partial<EmailEnviado> = {}): EmailEnviado =>
   ({ id: `em-${++seqPend}`, template, em, ...extra })
@@ -296,7 +328,10 @@ export const mngProfissionalService = {
     return { ok: true }
   },
   tipo: async (id: string): Promise<MngTipoProfissional | undefined> => { await delay(rand(200, 400)); return mngTiposProfissional.find((t) => t.id === id) },
-  list: async (): Promise<MngProfissional[]> => { await delay(rand(300, 650)); return mngProfissionais.map((p) => statusAtual({ ...p, prazoEmpresa: analiseEmpresaDe(p.id).prazoEmpresa, entrevista: analiseDe(p.id).entrevista })) },
+  list: async (): Promise<MngProfissional[]> => { await delay(rand(300, 650)); return mngProfissionais.map((p) => {
+    const atual = statusAtual({ ...p, prazoEmpresa: analiseEmpresaDe(p.id).prazoEmpresa, entrevista: analiseDe(p.id).entrevista, respostas: respostasFiltro(p) })
+    return { ...atual, acao: acaoManager(atual) }
+  }) },
   get: async (id: string): Promise<MngProfissionalDetalhe | undefined> => {
     await delay(rand(300, 600))
     const d = mngProfissionalDetalhe(id)
@@ -310,7 +345,7 @@ export const mngProfissionalService = {
     const a = analiseFase(id, fase)
     // Um campo tem no máximo uma pendência em aberto.
     if (a.pendencias.some((x) => x.alvo === e.alvo && pendenciaEmAberto(x))) return { ok: false }
-    a.pendencias = [...a.pendencias, { ...e, pedido: e.pedido.trim(), id: `pd-${++seqPend}`, rodada: a.rodadas.length + 1, status: 'rascunho', por: USUARIO_MANAGER, em: MNG_TODAY }]
+    a.pendencias = [...a.pendencias, { ...e, pedido: e.pedido.trim(), id: `pd-${++seqPend}`, rodada: a.rodadas.length + 1, status: 'rascunho', por: usuarioAtual.nome, em: MNG_TODAY }]
     if (p.status === 'para-analise') p.status = 'em-analise'
     return { ok: true }
   },
@@ -333,7 +368,7 @@ export const mngProfissionalService = {
     if (acao === 'manter' && !novoPedido?.trim()) return { ok: false }
     a.pendencias = a.pendencias.map((y) => (y.id === pid ? { ...y, status: acao === 'aceitar' ? 'aceita' : 'mantida' } : y))
     if (acao === 'manter') {
-      a.pendencias.push({ ...x, id: `pd-${++seqPend}`, rodada: a.rodadas.length + 1, status: 'rascunho', valorInformado: x.resposta?.valor, resposta: undefined, pedido: novoPedido!.trim(), por: USUARIO_MANAGER, em: MNG_TODAY })
+      a.pendencias.push({ ...x, id: `pd-${++seqPend}`, rodada: a.rodadas.length + 1, status: 'rascunho', valorInformado: x.resposta?.valor, resposta: undefined, pedido: novoPedido!.trim(), por: usuarioAtual.nome, em: MNG_TODAY })
     }
     return { ok: true }
   },
@@ -343,7 +378,7 @@ export const mngProfissionalService = {
     await delay(rand(200, 400))
     const p = mngProfissionais.find((x) => x.id === id)
     if (!p || !EDITAVEL_FASE(fase).includes(p.status)) return { ok: false }
-    analiseFase(id, fase).itens[item] = { status, obs: obs?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }
+    analiseFase(id, fase).itens[item] = { status, obs: obs?.trim() || undefined, por: usuarioAtual.nome, em: MNG_TODAY }
     if (p.status === 'para-analise') p.status = 'em-analise'
     return { ok: true }
   },
@@ -353,24 +388,40 @@ export const mngProfissionalService = {
     await delay(rand(250, 450))
     const p = mngProfissionais.find((x) => x.id === id)
     if (!p || (p.status !== 'entrevista' && !(p.status === 'em-espera' && e.status === 'agendada'))) return { ok: false }
+    // Agendar exige ao menos uma pessoa, e todas ativas e marcadas como entrevistadoras.
+    if (e.status === 'agendada' && (!e.entrevistadores?.length || !e.entrevistadores.every((x) => mngGestores.some((g) => g.id === x && podeEntrevistar(g))))) return { ok: false }
     const a = analiseDe(id)
     if (p.status === 'em-espera') {
       p.status = 'entrevista'
       p.etapaDesde = MNG_TODAY
-      a.decisoes = [...a.decisoes, { tipo: 'chamar-entrevista', por: USUARIO_MANAGER, em: MNG_TODAY }]
+      a.decisoes = [...a.decisoes, { tipo: 'chamar-entrevista', por: usuarioAtual.nome, em: MNG_TODAY }]
     }
     const antes = a.entrevista
     // Falta: conta mais uma; na segunda, a YNA não remarca mais (só reprovar).
     if (e.status === 'nao-compareceu') {
-      a.entrevista = { ...antes, status: 'nao-compareceu', faltas: (antes.faltas ?? 0) + 1, por: USUARIO_MANAGER }
+      a.entrevista = { ...antes, status: 'nao-compareceu', faltas: (antes.faltas ?? 0) + 1, por: usuarioAtual.nome }
       a.emails = [...a.emails, novoEmail('entrevista-falta', MNG_TODAY)]
       return { ok: true }
     }
-    a.entrevista = { ...e, parecer: e.parecer?.trim() || undefined, link: e.link?.trim() || undefined, faltas: antes.faltas, por: USUARIO_MANAGER }
+    a.entrevista = { ...e, parecer: e.parecer?.trim() || undefined, link: e.link?.trim() || undefined, faltas: antes.faltas, por: usuarioAtual.nome }
     // Agendou ou remarcou: o profissional recebe a data, a hora e o link.
     const mudou = antes.data !== e.data || antes.hora !== e.hora || antes.link !== e.link
     if (e.status === 'agendada' && e.data && e.hora && e.link && (antes.status !== 'agendada' || mudou)) {
       a.emails = [...a.emails, novoEmail('entrevista-agendada', MNG_TODAY, { entrevista: { data: e.data, hora: e.hora, link: e.link.trim(), remarcada: Boolean(antes.data) || undefined } })]
+    }
+    // Entrevistadores: quem entra recebe o convite; quem segue, só se a data, a hora ou o link mudar; quem sai é avisado.
+    if (e.status === 'agendada' && e.data && e.hora && e.link) {
+      const entrevista = { data: e.data, hora: e.hora, link: e.link.trim() }
+      const ids = e.entrevistadores ?? []
+      const anteriores = antes.entrevistadores ?? []
+      const avisar = (template: EmailEnviado['template'], quem: string[], dados = entrevista) => {
+        const para = quem.map((x) => mngGestores.find((g) => g.id === x)).filter((g) => g?.status === 'ativo').map((g) => g!.email)
+        if (para.length) a.emails = [...a.emails, novoEmail(template, MNG_TODAY, { para, entrevista: dados })]
+      }
+      avisar('entrevistador-convite', ids.filter((x) => !anteriores.includes(x)))
+      if (antes.status !== 'agendada' || mudou) avisar('entrevistador-remarcada', ids.filter((x) => anteriores.includes(x)))
+      // Quem sai recebe os dados da entrevista de que participaria.
+      if (antes.data && antes.hora && antes.link) avisar('entrevistador-retirada', anteriores.filter((x) => !ids.includes(x)), { data: antes.data, hora: antes.hora, link: antes.link })
     }
     return { ok: true }
   },
@@ -401,7 +452,7 @@ export const mngProfissionalService = {
       if (a.pendencias.some((x) => x.status === 'respondida')) return { ok: false, erro: 'Confira os ajustes recebidos antes de abrir outra rodada.' }
       // Nova rodada: as pendências em rascunho são enviadas, com prazo e lembretes.
       const numero = a.rodadas.length + 1
-      a.rodadas = [...a.rodadas, { numero, enviadaEm: MNG_TODAY, prazo: somaDiasAjuste(MNG_TODAY, PRAZO_AJUSTE_DIAS), mensagem: motivo?.trim() || undefined, por: USUARIO_MANAGER }]
+      a.rodadas = [...a.rodadas, { numero, enviadaEm: MNG_TODAY, prazo: somaDiasAjuste(MNG_TODAY, PRAZO_AJUSTE_DIAS), mensagem: motivo?.trim() || undefined, por: usuarioAtual.nome }]
       a.pendencias = a.pendencias.map((x) => (x.status === 'rascunho' ? { ...x, rodada: numero, status: 'aberta' } : x))
       a.emails = [...a.emails, novoEmail('ajuste-solicitado', MNG_TODAY, { rodada: numero }),
         ...LEMBRETES_AJUSTE_DIAS.map((dia) => novoEmail('lembrete-ajuste', somaDiasAjuste(MNG_TODAY, dia), { rodada: numero, agendado: true }))]
@@ -426,7 +477,7 @@ export const mngProfissionalService = {
     if (tipo === 'aprovar-espera') a.emails = [...a.emails, novoEmail('cadastro-em-espera', MNG_TODAY)]
     p.etapaDesde = MNG_TODAY
     if (tipo === 'aprovar' && !semEmpresa) p.habilitadoEm = MNG_TODAY
-    a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }]
+    a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: usuarioAtual.nome, em: MNG_TODAY }]
     p.status = tipo === 'aprovar' ? (semEmpresa ? 'aprovado' : 'ativo') : tipo === 'aprovar-cadastro' ? 'entrevista' : tipo === 'aprovar-espera' ? 'em-espera' : tipo === 'ajuste' ? 'requer-ajuste' : tipo === 'reprovar' ? 'reprovado' : 'em-analise'
     return { ok: true }
   },
@@ -453,7 +504,7 @@ export const mngProfissionalService = {
     a.emails = [...a.emails.map((e) => (e.template === 'lembrete-empresa' && e.agendado && !e.cancelado ? { ...e, cancelado: true } : e)),
       novoEmail('lembrete-empresa', MNG_TODAY, { prazo }),
       ...(somaDias(prazo, -7) > MNG_TODAY ? [novoEmail('lembrete-empresa', somaDias(prazo, -7), { prazo, agendado: true })] : [])]
-    a.decisoes = [...a.decisoes, { tipo: 'prorrogar-empresa', motivo: motivo?.trim() || `Novo prazo: ${prazo.split('-').reverse().join('/')}`, por: USUARIO_MANAGER, em: MNG_TODAY }]
+    a.decisoes = [...a.decisoes, { tipo: 'prorrogar-empresa', motivo: motivo?.trim() || `Novo prazo: ${prazo.split('-').reverse().join('/')}`, por: usuarioAtual.nome, em: MNG_TODAY }]
     return { ok: true, prazo }
   },
   /** Inativa (sai dos atendimentos, motivo obrigatório) ou reativa um habilitado. */
@@ -465,7 +516,7 @@ export const mngProfissionalService = {
     if (acao === 'reativar' && p.status !== 'inativo') return { ok: false, erro: 'O profissional não está inativo.' }
     if (acao === 'inativar' && !motivo?.trim()) return { ok: false, erro: 'Informe o motivo.' }
     const a = analiseDe(id)
-    a.decisoes = [...a.decisoes, { tipo: acao, motivo: motivo?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }]
+    a.decisoes = [...a.decisoes, { tipo: acao, motivo: motivo?.trim() || undefined, por: usuarioAtual.nome, em: MNG_TODAY }]
     a.emails = [...a.emails, novoEmail(acao === 'inativar' ? 'conta-inativada' : 'conta-reativada', MNG_TODAY, { motivo: motivo?.trim() || undefined })]
     p.status = acao === 'inativar' ? 'inativo' : 'ativo'
     return { ok: true }
@@ -520,7 +571,7 @@ export const mngProfissionalService = {
       t.status = 'inativo'
     }
     const evento: MngTipoEvento = {
-      em: new Date().toISOString(), por: USUARIO_MANAGER, motivo: motivo?.trim() || undefined,
+      em: new Date().toISOString(), por: usuarioAtual.nome, motivo: motivo?.trim() || undefined,
       acao: acao === 'ativar' ? 'ativado' : acao === 'inativar' ? 'inativado' : acao === 'arquivar' ? 'arquivado' : 'restaurado',
     }
     t.historico = [...(t.historico ?? []), evento]
@@ -564,7 +615,7 @@ function decidirEmpresa(p: MngProfissional, d: MngProfissionalDetalhe, tipo: Mng
     if (!rascunhos.length) return { ok: false, erro: 'Pendencie ao menos um campo antes de devolver.' }
     if (a.pendencias.some((x) => x.status === 'respondida')) return { ok: false, erro: 'Confira os ajustes recebidos antes de abrir outra rodada.' }
     const numero = a.rodadas.length + 1
-    a.rodadas = [...a.rodadas, { numero, enviadaEm: MNG_TODAY, prazo: somaDiasAjuste(MNG_TODAY, PRAZO_AJUSTE_DIAS), mensagem: motivo?.trim() || undefined, por: USUARIO_MANAGER }]
+    a.rodadas = [...a.rodadas, { numero, enviadaEm: MNG_TODAY, prazo: somaDiasAjuste(MNG_TODAY, PRAZO_AJUSTE_DIAS), mensagem: motivo?.trim() || undefined, por: usuarioAtual.nome }]
     a.pendencias = a.pendencias.map((x) => (x.status === 'rascunho' ? { ...x, rodada: numero, status: 'aberta' } : x))
     a.emails = [...a.emails, novoEmail('ajuste-solicitado', MNG_TODAY, { rodada: numero }),
       ...LEMBRETES_AJUSTE_DIAS.map((dia) => novoEmail('lembrete-ajuste', somaDiasAjuste(MNG_TODAY, dia), { rodada: numero, agendado: true }))]
@@ -576,7 +627,7 @@ function decidirEmpresa(p: MngProfissional, d: MngProfissionalDetalhe, tipo: Mng
     p.status = 'reprovado'
   } else return { ok: false, erro: 'Decisão inválida nesta fase.' }
   p.etapaDesde = MNG_TODAY
-  a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: USUARIO_MANAGER, em: MNG_TODAY }]
+  a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: usuarioAtual.nome, em: MNG_TODAY }]
   return { ok: true }
 }
 
@@ -608,7 +659,7 @@ export const mngConviteProfissionalService = {
     if (!tipo || tipo.status !== 'ativo') return { ok: false, erro: 'Este tipo de profissional não está ativo.' }
     const convite: MngConviteProfissional = {
       id: `cv-${mngConvitesProfissional.length + 1}`, nome: input.nome.trim(), email, tipo: tipo.id, tipoLabel: tipo.nome,
-      status: 'pendente', enviadoEm: MNG_TODAY, expiraEm: somaDias(MNG_TODAY, CONVITE_VALIDADE_DIAS), convidadoPor: USUARIO_MANAGER,
+      status: 'pendente', enviadoEm: MNG_TODAY, expiraEm: somaDias(MNG_TODAY, CONVITE_VALIDADE_DIAS), convidadoPor: usuarioAtual.nome,
     }
     mngConvitesProfissional.push(convite)
     return { ok: true, convite }
@@ -650,15 +701,37 @@ const GESTOR_PALETTES = ['lavender', 'pink', 'yellow'] as const
 export const mngGestorService = {
   list: async (): Promise<MngGestor[]> => { await delay(rand(250, 500)); return mngGestores },
   /** Criar usuário — dispara convite por e-mail; entra como "convidado". */
-  criar: async (input: { nome: string; email: string; perfil: MngGestor['perfil']; superAdmin: boolean }): Promise<MngGestor> => {
+  criar: async (input: { nome: string; email: string; perfil: MngGestor['perfil']; superAdmin: boolean; conduzEntrevistas: boolean }): Promise<MngGestor> => {
     await delay(rand(300, 600))
     const initials = input.nome.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?'
     const g: MngGestor = {
       id: `g-${mngGestores.length + 1}`, nome: input.nome.trim(), email: input.email.trim(), perfil: input.perfil,
-      superAdmin: input.superAdmin || undefined, initials, palette: GESTOR_PALETTES[mngGestores.length % 3], status: 'convidado', mfa: false,
+      superAdmin: input.superAdmin || undefined, permissoes: [...PERMISSOES_DO_PERFIL[input.perfil]], conduzEntrevistas: input.conduzEntrevistas || undefined, initials, palette: GESTOR_PALETTES[mngGestores.length % 3], status: 'convidado', mfa: false,
     }
     mngGestores.push(g)
     return g
+  },
+  /** Usuários que podem conduzir entrevistas, em ordem alfabética. */
+  entrevistadores: async (): Promise<MngGestor[]> => {
+    await delay(rand(150, 300))
+    return mngGestores.filter(podeEntrevistar).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  },
+  /** Concede ou retira uma permissão do usuário. O Super-Admin já tem todas; ninguém altera as próprias (RN078). */
+  definirPermissao: async (id: string, permissao: MngPermissao, conceder: boolean): Promise<{ ok: true; gestor: MngGestor } | { ok: false }> => {
+    await delay(rand(150, 300))
+    const g = mngGestores.find((x) => x.id === id)
+    if (!g || g.id === usuarioAtual.id || ehSuperAdmin(g) || g.status === 'inativo') return { ok: false }
+    const outras = (g.permissoes ?? []).filter((x) => x !== permissao)
+    g.permissoes = conceder ? [...outras, permissao] : outras
+    return { ok: true, gestor: { ...g } }
+  },
+  /** Marca ou desmarca quem conduz entrevistas. Ninguém altera o próprio cadastro (RN078). */
+  definirEntrevistador: async (id: string, conduzEntrevistas: boolean): Promise<{ ok: true; gestor: MngGestor } | { ok: false }> => {
+    await delay(rand(200, 400))
+    const g = mngGestores.find((x) => x.id === id)
+    if (!g || g.id === usuarioAtual.id || g.status === 'inativo') return { ok: false }
+    g.conduzEntrevistas = conduzEntrevistas || undefined
+    return { ok: true, gestor: { ...g } }
   },
   /** Inativar usuário — revoga o acesso ao backoffice. */
   inativar: async (id: string): Promise<{ ok: boolean }> => {

@@ -339,7 +339,7 @@ export function CampoForm({ inicial, novo, perguntas, emUso, onSave, onCancel, o
       <div className="flex flex-col gap-3 rounded-lg border border-border p-3.5">
         <Marcar on={c.obrigatorio} onChange={(obrigatorio) => up({ obrigatorio })} label="Obrigatório" desc="O profissional não avança sem preencher." />
         {(comOpcoes || hierarquia || c.tipo === 'boolean') && (
-          <Marcar on={!!c.filtroManager} onChange={(filtroManager) => up({ filtroManager })} label="Filtro na lista de profissionais" desc="Aparece como filtro no Manager, na lista deste tipo." />
+          <Marcar on={!!c.filtroManager} onChange={(filtroManager) => up({ filtroManager })} label="Filtro na lista de profissionais" desc="Aparece como filtro no Manager, em Profissionais e no Processo seletivo, na lista deste tipo." />
         )}
       </div>
 

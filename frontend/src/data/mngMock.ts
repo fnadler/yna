@@ -41,18 +41,23 @@ const somaDiasMock = (iso: string, dias: number) => { const d = new Date(`${iso}
 
 /* Gestor logado (Super-Admin). */
 export const mngGestorAtual: MngGestor = {
-  id: 'g-1', nome: 'Adriana Küster', email: 'adriana@yna.com.br', perfil: 'super-admin',
+  id: 'g-1', nome: 'Adriana Küster', email: 'adriana@yna.com.br', perfil: 'super-admin', conduzEntrevistas: true,
   initials: 'AK', palette: 'lavender', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-26',
 }
 
 export const mngGestores: MngGestor[] = [
   mngGestorAtual,
-  { id: 'g-2', nome: 'Fernanda Rocha', email: 'fernanda@yna.com.br', perfil: 'comercial', initials: 'FR', palette: 'pink', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-25' },
-  { id: 'g-3', nome: 'Virgínia Sales', email: 'virginia@yna.com.br', perfil: 'suporte', initials: 'VS', palette: 'yellow', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-24' },
-  { id: 'g-4', nome: 'Marina Teles', email: 'marina@yna.com.br', perfil: 'branding', initials: 'MT', palette: 'lavender', status: 'convidado', mfa: false },
-  { id: 'g-5', nome: 'Paulo Reis', email: 'paulo@yna.com.br', perfil: 'suporte', initials: 'PR', palette: 'pink', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-26' },
-  { id: 'g-6', nome: 'Rodrigo Salles', email: 'rodrigo@yna.com.br', perfil: 'comercial', initials: 'RS', palette: 'lavender', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-26' },
+  { id: 'g-2', nome: 'Fernanda Rocha', email: 'fernanda@yna.com.br', perfil: 'comercial', permissoes: ['profissionais.ver', 'processo.editar', 'processo.decidir', 'tipos.ver'], conduzEntrevistas: true, initials: 'FR', palette: 'pink', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-25' },
+  { id: 'g-3', nome: 'Virgínia Sales', email: 'virginia@yna.com.br', perfil: 'suporte', permissoes: ['profissionais.ver', 'processo.ver'], initials: 'VS', palette: 'yellow', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-24' },
+  { id: 'g-4', nome: 'Marina Teles', email: 'marina@yna.com.br', perfil: 'branding', permissoes: [], initials: 'MT', palette: 'lavender', status: 'convidado', mfa: false },
+  { id: 'g-5', nome: 'Paulo Reis', email: 'paulo@yna.com.br', perfil: 'suporte', permissoes: [], conduzEntrevistas: true, initials: 'PR', palette: 'pink', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-26' },
+  { id: 'g-6', nome: 'Rodrigo Salles', email: 'rodrigo@yna.com.br', perfil: 'comercial', permissoes: ['profissionais.ver', 'processo.editar', 'tipos.ver'], initials: 'RS', palette: 'lavender', status: 'ativo', mfa: true, ultimoAcesso: '2026-06-26' },
 ]
+
+/** Quem pode ser escolhido para conduzir entrevistas: usuário ativo com o atributo marcado. */
+export const podeEntrevistar = (g: MngGestor) => g.status === 'ativo' && !!g.conduzEntrevistas
+/** Nomes dos entrevistadores, inclusive de quem deixou de entrevistar ou foi inativado depois. */
+export const nomesEntrevistadores = (ids: string[] = []) => ids.map((id) => mngGestores.find((g) => g.id === id)?.nome).filter(Boolean).join(', ')
 
 /** Gestores que podem ser CSM de uma empresa (perfil comercial). */
 export const mngCsms = () => mngGestores.filter((g) => g.perfil === 'comercial')
@@ -299,16 +304,29 @@ export const mngConvitesProfissional: MngConviteProfissional[] = [
   { id: 'cv-4', nome: 'Juliana Castro', email: 'juliana.castro@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-24', expiraEm: '2026-07-01', convidadoPor: 'Adriana Küster' },
   { id: 'cv-5', nome: 'Pedro Henrique Alves', email: 'pedro.alves@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-22', expiraEm: '2026-06-29', convidadoPor: 'Fernanda Rocha' },
   // Criaram a conta e estão preenchendo o cadastro (ainda não enviaram).
-  { id: 'cv-7', nome: 'Gabriel Rocha', email: 'gabriel.rocha@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-18', expiraEm: '2026-06-25', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-06-19', etapaCadastro: 3, ultimoAcessoEm: '2026-06-24', itensAdiados: ['foto-perfil'] },
-  { id: 'cv-8', nome: 'Patrícia Moura', email: 'patricia.moura@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-08', expiraEm: '2026-06-15', convidadoPor: 'Fernanda Rocha', contaCriadaEm: '2026-06-09', etapaCadastro: 6, ultimoAcessoEm: '2026-06-12', itensAdiados: ['conselho-certidao', 'diploma'] },
+  { id: 'cv-7', nome: 'Gabriel Rocha', email: 'gabriel.rocha@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-18', expiraEm: '2026-06-25', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-06-19', telefone: '(11) 90000-0107', etapaCadastro: 3, ultimoAcessoEm: '2026-06-24', itensAdiados: ['foto-perfil'] },
+  { id: 'cv-8', nome: 'Patrícia Moura', email: 'patricia.moura@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-08', expiraEm: '2026-06-15', convidadoPor: 'Fernanda Rocha', contaCriadaEm: '2026-06-09', telefone: '(31) 90000-0108', etapaCadastro: 6, ultimoAcessoEm: '2026-06-12', itensAdiados: ['conselho-certidao', 'diploma'] },
   { id: 'cv-6', nome: 'Renata Siqueira', email: 'renata.s@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-11', expiraEm: '2026-06-18', convidadoPor: 'Adriana Küster' },
 ]
+
+/* Áreas de saber (c4) e público atendido (c7) de alguns cadastros, para os
+   filtros por campo personalizado terem respostas variadas. Os demais usam as
+   respostas do cadastro de demonstração. */
+const RESPOSTAS_EXEMPLO: Record<string, Record<string, string[]>> = {
+  'p-2': { c4: ['Relacionamentos e vínculos afetivos', 'Psicologia de casal'], c7: ['Adultos', 'Casais'] },
+  'p-5': { c4: ['Adolescência', 'Psicologia da família'], c7: ['Adolescentes', 'Adultos'] },
+  'p-6': { c4: ['Envelhecimento e terceira idade', 'Luto e perdas'], c7: ['Adultos', 'Idosos'] },
+  'p-3': { c4: ['Luto e perdas', 'Trauma, violência e experiências difíceis'], c7: ['Adultos', 'Idosos'] },
+  'p-4': { c4: ['Psicologia da família', 'Psicologia de casal'], c7: ['Adultos', 'Casais'] },
+  'p-12': { c4: ['Psicologia de casal', 'Relacionamentos e vínculos afetivos'], c7: ['Adultos', 'Casais'] },
+  'p-18': { c4: ['Adolescência'], c7: ['Adolescentes'] },
+}
 
 /* Cadastro de exemplo personalizado com os dados do profissional, com
    documentos ilustrativos (documentosMock) para a conferência no Manager. */
 function cadastroDe(p: MngProfissional): MngProfissionalDetalhe['cadastro'] {
   const demo = proCadastroDemo
-  const perfil: Record<string, string | string[]> = { ...demo.perfil, c1: p.conselho.split(' ').slice(1).join(' '), c2: p.uf }
+  const perfil: Record<string, string | string[]> = { ...demo.perfil, c1: p.conselho.split(' ').slice(1).join(' '), c2: p.uf, c3: p.linhasTeoricas, ...RESPOSTAS_EXEMPLO[p.id] }
   const str = (k: string) => String(perfil[k] ?? '')
   const pessoa = { nome: p.nome, cpf: demo.cpf, nascimento: str('id-nascimento'), paleta: p.palette }
   const grad = { nome: p.nome, curso: str('grad-curso'), instituicao: str('grad-instituicao'), conclusao: str('grad-conclusao') }
@@ -411,7 +429,7 @@ export const mngAnalises: Record<string, MngAnaliseCadastro> = {
   // Camila: aprovada sem empresa (cadastro + entrevista); enviou a empresa depois.
   'p-12': {
     itens: { ...itensCom('verificado', 'Adriana Küster', '2026-06-10'), empresa: { status: 'pendente' } },
-    entrevista: { status: 'realizada', data: '2026-06-17', hora: '10:00', recomendacao: 'favoravel', parecer: 'Ótima comunicação e experiência consistente com adultos e casais.', por: 'Adriana Küster' },
+    entrevista: { status: 'realizada', data: '2026-06-17', hora: '10:00', recomendacao: 'favoravel', parecer: 'Ótima comunicação e experiência consistente com adultos e casais.', entrevistadores: ['g-1', 'g-5'], por: 'Adriana Küster' },
     decisoes: [
       { tipo: 'aprovar-cadastro', por: 'Adriana Küster', em: '2026-06-10' },
       { tipo: 'aprovar', por: 'Adriana Küster', em: '2026-06-18' },
@@ -422,9 +440,13 @@ export const mngAnalises: Record<string, MngAnaliseCadastro> = {
   // Lucas: cadastro aprovado (sem CNPJ ainda), entrevista agendada.
   'p-8': {
     itens: { ...itensCom('verificado', 'Fernanda Rocha', '2026-06-23'), empresa: { status: 'pendente' } },
-    entrevista: { status: 'agendada', data: '2026-06-29', hora: '14:00', link: 'https://meet.google.com/yna-lmor-829', por: 'Fernanda Rocha' },
+    entrevista: { status: 'agendada', data: '2026-06-29', hora: '14:00', link: 'https://meet.google.com/yna-lmor-829', entrevistadores: ['g-2', 'g-5'], por: 'Fernanda Rocha' },
     decisoes: [{ tipo: 'aprovar-cadastro', por: 'Fernanda Rocha', em: '2026-06-23' }],
-    pendencias: [], rodadas: [], emails: [],
+    pendencias: [], rodadas: [],
+    emails: [
+      { id: 'em-8-1', template: 'entrevista-agendada', em: '2026-06-24', entrevista: { data: '2026-06-29', hora: '14:00', link: 'https://meet.google.com/yna-lmor-829' } },
+      { id: 'em-8-2', template: 'entrevistador-convite', em: '2026-06-24', para: ['fernanda@yna.com.br', 'paulo@yna.com.br'], entrevista: { data: '2026-06-29', hora: '14:00', link: 'https://meet.google.com/yna-lmor-829' } },
+    ],
   },
   // Vanessa e Igor: cadastro aprovado sem demanda aberta, em espera pela entrevista.
   'p-17': {
@@ -540,7 +562,7 @@ export const analiseEmpresaDe = (id: string): MngAnaliseCadastro => (mngAnalises
       ...base,
       itens: { ...itensCom('verificado', por, menos(7)), empresa: { status: 'pendente' } },
       entrevista: motivo
-        ? { status: 'realizada', data: menos(1), hora: '16:00', recomendacao: 'desfavoravel', parecer: motivo, por }
+        ? { status: 'realizada', data: menos(1), hora: '16:00', recomendacao: 'desfavoravel', parecer: motivo, entrevistadores: ['g-1'], por }
         : { ...base.entrevista, data: menos(1), por },
       decisoes: [{ tipo: 'aprovar-cadastro', por, em: menos(7) }, motivo ? { tipo: 'reprovar', motivo, por, em: aprovadoEm } : { tipo: 'aprovar', por, em: aprovadoEm }],
       emails: [{ id: `em-${id}-h`, template, em: aprovadoEm }],

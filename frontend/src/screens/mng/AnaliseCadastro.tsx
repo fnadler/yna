@@ -4,9 +4,12 @@ import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
 import { EmailPreview } from '../../components/EmailPreview'
-import { mngProfissionalService, itensVerificacao, pendenciasAprovacao, pendenciasRevisao, VERIF_ITEM_LABEL } from '../../services/mng'
+import { MultiSelect } from '../../components/MultiSelect'
+import { useService } from '../../hooks/useService'
+import { useMng } from '../../contexts/MngContext'
+import { mngGestorService, mngProfissionalService, itensVerificacao, pendenciasAprovacao, pendenciasRevisao, VERIF_ITEM_LABEL } from '../../services/mng'
 import { ENTREVISTA_MAX_FALTAS, PRAZO_AJUSTE_DIAS, SECAO_LABEL, fmtData, pendenciaEmAberto, somaDias, diasEntre, HOJE } from '../../data/ajustesCadastro'
-import { PRAZO_ESCOLHA_BASE_DIAS, mngConfigCadastro } from '../../data/mngMock'
+import { PRAZO_ESCOLHA_BASE_DIAS, mngConfigCadastro, nomesEntrevistadores } from '../../data/mngMock'
 import type { GrupoVerif, MngDecisaoCadastro, MngEntrevista, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, MngVerificacao, PendenciaCadastro, PendenciaSecao } from '../../types'
 import { ComunicacaoCard, SituacaoAjuste, abrirPendencia, emailDe } from './PendenciasCadastro'
 
@@ -110,6 +113,7 @@ export function VerificacaoSecao({ grupo, v, editavel, pendencias, onSalvar }: {
 
 /* ── Coluna da análise ── */
 export function PainelAnalise({ d, onMudou }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void> }) {
+  const { pode } = useMng()
   const daEmpresa = d.fase === 'empresa'
   const editavel = daEmpresa ? d.status === 'validacao' : d.status === 'para-analise' || d.status === 'em-analise'
   // Cadastro visto como histórico (aprovado; a conferência atual é a da empresa).
@@ -146,7 +150,7 @@ export function PainelAnalise({ d, onMudou }: { d: MngProfissionalDetalhe; onMud
       )}
 
       <Checklist d={d} editavel={editavel} />
-      {editavel && <Conclusao d={d} obs={obs} setObs={setObs} onDecidir={setDecisao} />}
+      {editavel && (pode('processo.editar') || pode('processo.decidir')) && <Conclusao d={d} obs={obs} setObs={setObs} onDecidir={setDecisao} />}
 
       <ComunicacaoCard d={d} />
 
@@ -265,6 +269,9 @@ function Checklist({ d, editavel }: { d: MngProfissionalDetalhe; editavel: boole
    verificados e nenhuma correção por conferir. Com pendências, as opções são
    devolver para ajuste ou reprovar; sem pendências, aprovar ou reprovar. */
 function Conclusao({ d, obs, setObs, onDecidir }: { d: MngProfissionalDetalhe; obs: string; setObs: (v: string) => void; onDecidir: (t: TipoDecisao) => void }) {
+  const { pode } = useMng()
+  const decide = pode('processo.decidir')
+  const ajusta = pode('processo.editar')
   const falta = pendenciasRevisao(d)
   const paraEnviar = d.analise.pendencias.filter((p) => p.status === 'rascunho').length
   const podeAprovar = pendenciasAprovacao(d).length === 0
@@ -274,6 +281,15 @@ function Conclusao({ d, obs, setObs, onDecidir }: { d: MngProfissionalDetalhe; o
       <section className="rounded-lg border border-dashed border-border-strong bg-surface p-4">
         <p className="flex items-center gap-2 font-heading text-[13.5px] font-semibold text-ink"><Icon icon="ph:list-checks-bold" width={16} className="text-ink-muted" aria-hidden /> Concluir a análise</p>
         <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">A decisão fica disponível ao fim da revisão. Falta {falta.join(', ')}.</p>
+      </section>
+    )
+  }
+  // Nada a fazer com as permissões da pessoa: a decisão é de outra.
+  if (!decide && !paraEnviar) {
+    return (
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <p className="font-heading text-[14px] font-semibold text-ink">Pronto para a decisão</p>
+        <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">Revisão concluída, sem pendências. A aprovação ou a reprovação cabe a quem tem a permissão Decidir.</p>
       </section>
     )
   }
@@ -291,12 +307,12 @@ function Conclusao({ d, obs, setObs, onDecidir }: { d: MngProfissionalDetalhe; o
       </label>
       <div className="mt-3 flex flex-col gap-2">
         {paraEnviar
-          ? <Button fullWidth iconLeft="ph:arrow-u-up-left-bold" onClick={() => onDecidir('ajuste')}>Devolver para ajuste ({paraEnviar})</Button>
+          ? ajusta && <Button fullWidth iconLeft="ph:arrow-u-up-left-bold" onClick={() => onDecidir('ajuste')}>Devolver para ajuste ({paraEnviar})</Button>
           : podeAprovar && (d.fase === 'empresa'
             ? <Button fullWidth iconLeft="ph:rocket-launch-bold" onClick={() => onDecidir('aprovar')}>Habilitar profissional</Button>
             : <Button fullWidth iconLeft="ph:check-bold" onClick={() => onDecidir('aprovar-cadastro')}>Aprovar cadastro</Button>)}
-        <Button fullWidth variant="ghost" iconLeft="ph:x-bold" disabled={!obs.trim()} onClick={() => onDecidir('reprovar')}>Reprovar</Button>
-        {!obs.trim() && <p className="-mt-1 text-center text-[11.5px] text-ink-muted">Para reprovar, escreva o motivo na observação geral.</p>}
+        {decide && <Button fullWidth variant="ghost" iconLeft="ph:x-bold" disabled={!obs.trim()} onClick={() => onDecidir('reprovar')}>Reprovar</Button>}
+        {decide && !obs.trim() && <p className="-mt-1 text-center text-[11.5px] text-ink-muted">Para reprovar, escreva o motivo na observação geral.</p>}
       </div>
     </section>
   )
@@ -307,14 +323,25 @@ function Conclusao({ d, obs, setObs, onDecidir }: { d: MngProfissionalDetalhe; o
    resultado e, por fim, a decisão sobre o profissional. */
 function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void>; onDecidir: (t: TipoDecisao) => void }) {
   const salvo = d.analise.entrevista
+  const { gestor, pode } = useMng()
+  const agenda = pode('processo.editar')
+  const decide = pode('processo.decidir')
+  // Quem conduz a entrevista registra o resultado mesmo sem a permissão Editar.
+  const registra = agenda || (!!gestor.conduzEntrevistas && !!salvo.entrevistadores?.includes(gestor.id))
   const [e, setE] = useState<MngEntrevista>(salvo)
-  const [editando, setEditando] = useState<'agenda' | 'resultado' | null>(salvo.status === 'a-agendar' && d.status !== 'em-espera' ? 'agenda' : null)
+  const [editando, setEditando] = useState<'agenda' | 'resultado' | null>(agenda && salvo.status === 'a-agendar' && d.status !== 'em-espera' ? 'agenda' : null)
   const faltas = salvo.faltas ?? 0
   const semRemarcar = faltas >= ENTREVISTA_MAX_FALTAS
   const [confirmarFalta, setConfirmarFalta] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const aprovadoEm = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro' || x.tipo === 'aprovar-espera')?.em
   const emEspera = d.status === 'em-espera'
+  const podem = useService(() => mngGestorService.entrevistadores(), [])
+  const opcoes = podem.status === 'success' ? podem.data.map((g) => ({ value: g.id, label: g.nome })) : []
+  // Quem deixou de entrevistar ou foi inativado sai da escolha ao remarcar.
+  const escolhidos = (e.entrevistadores ?? []).filter((id) => opcoes.some((o) => o.value === id))
+  // Mesma data, hora e link: o profissional não recebe outro e-mail.
+  const soEntrevistadores = salvo.status === 'agendada' && e.data === salvo.data && e.hora === salvo.hora && e.link === salvo.link
   const salvar = async (novo: MngEntrevista) => {
     setSalvando(true)
     await mngProfissionalService.salvarEntrevista(d.id, novo)
@@ -339,21 +366,30 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
           </Badge>
         </div>
 
-        {emEspera && editando === null && (
+        {!agenda && salvo.status === 'a-agendar' && <p className="mt-2 text-[12.5px] leading-snug text-ink-secondary">A entrevista ainda não foi agendada.</p>}
+        {agenda && emEspera && editando === null && (
           <Button fullWidth className="mt-3" iconLeft="ph:calendar-plus-bold" onClick={() => setEditando('agenda')}>Agendar entrevista</Button>
         )}
 
         {editando === 'agenda' && (
           <div className="mt-3 flex flex-col gap-3">
-            <p className="text-[12.5px] leading-snug text-ink-secondary">Combine o horário por WhatsApp ou e-mail ({d.cadastro.telefone ? `${d.cadastro.telefone} · ` : ''}{d.cadastro.email}) e registre aqui. Ao salvar, o profissional recebe por e-mail a data, a hora e o link da chamada{emEspera ? ', e passa para a etapa de entrevista' : ''}.</p>
+            <p className="text-[12.5px] leading-snug text-ink-secondary">Combine o horário por WhatsApp ou e-mail ({d.cadastro.telefone ? `${d.cadastro.telefone} · ` : ''}{d.cadastro.email}) e registre aqui. Ao salvar, o profissional e quem vai entrevistar recebem por e-mail a data, a hora e o link da chamada{emEspera ? ', e o cadastro passa para a etapa de entrevista' : ''}.</p>
             <div className="grid grid-cols-[1fr_110px] gap-2">
               <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Data</span><input type="date" value={e.data ?? ''} onChange={(ev) => setE((x) => ({ ...x, data: ev.target.value }))} className={inputCls} /></label>
               <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Hora</span><input type="time" value={e.hora ?? ''} onChange={(ev) => setE((x) => ({ ...x, hora: ev.target.value }))} className={inputCls} /></label>
             </div>
             <label className="block"><span className="mb-1 block text-[12.5px] font-semibold text-ink">Link da chamada</span><input type="url" value={e.link ?? ''} onChange={(ev) => setE((x) => ({ ...x, link: ev.target.value }))} className={inputCls} placeholder="https://meet.google.com/..." /></label>
+            <div>
+              <span className="mb-1 block text-[12.5px] font-semibold text-ink">Quem vai entrevistar</span>
+              <MultiSelect values={escolhidos} onChange={(entrevistadores) => setE((x) => ({ ...x, entrevistadores }))} options={opcoes} ariaLabel="Quem vai entrevistar" placeholder={podem.status === 'success' ? 'Selecionar pessoas' : 'Carregando…'} disabled={podem.status !== 'success'} searchable searchPlaceholder="Buscar por nome…" />
+              <p className="mt-1 text-[12px] leading-snug text-ink-muted">{soEntrevistadores
+                ? 'Se mudar só as pessoas, quem entra ou sai é avisado por e-mail, e o profissional não recebe outro aviso.'
+                : 'Aparecem os usuários ativos marcados com Conduz entrevistas.'}</p>
+              {podem.status === 'error' && <button type="button" onClick={podem.reload} className="mt-1 text-[12px] font-medium text-danger-ink hover:underline">Não foi possível carregar a lista. Tentar de novo</button>}
+            </div>
             <div className="flex justify-end gap-2">
               {(salvo.status === 'agendada' || emEspera) && <Button size="sm" variant="ghost" onClick={() => { setE(salvo); setEditando(null) }}>Cancelar</Button>}
-              <Button size="sm" iconLeft="ph:calendar-check-bold" disabled={!e.data || !e.hora || !/^https?:\/\/\S+\.\S+/.test(e.link ?? '') || salvando} onClick={() => void salvar({ ...e, status: 'agendada' })}>{salvo.status === 'a-agendar' ? 'Agendar e avisar' : 'Remarcar e avisar'}</Button>
+              <Button size="sm" iconLeft="ph:calendar-check-bold" disabled={!e.data || !e.hora || !/^https?:\/\/\S+\.\S+/.test(e.link ?? '') || !escolhidos.length || salvando} onClick={() => void salvar({ ...e, entrevistadores: escolhidos, status: 'agendada' })}>{salvo.status === 'a-agendar' ? 'Agendar e avisar' : soEntrevistadores ? 'Salvar' : 'Remarcar e avisar'}</Button>
             </div>
           </div>
         )}
@@ -362,11 +398,12 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
           <div className="mt-2">
             <p className="flex items-center gap-1.5 text-[13.5px] text-ink"><Icon icon="ph:calendar-blank-bold" width={15} className="text-ink-muted" aria-hidden /> {quando}</p>
             {salvo.link && <a href={salvo.link} target="_blank" rel="noreferrer" className="mt-1 flex items-center gap-1.5 truncate text-[12.5px] font-medium text-primary no-underline hover:underline dark:text-primary-300"><Icon icon="ph:video-camera-bold" width={14} aria-hidden /> {salvo.link}</a>}
+            <Entrevistadores ids={salvo.entrevistadores} />
             {faltas > 0 && <p className="mt-1 text-[12px] text-warning-ink">Já faltou {faltas === 1 ? '1 vez' : `${faltas} vezes`}.</p>}
             <div className="mt-3 flex flex-col gap-2">
-              <Button size="sm" fullWidth iconLeft="ph:clipboard-text-bold" onClick={() => { setE({ ...salvo, status: 'realizada' }); setEditando('resultado') }}>Registrar entrevista realizada</Button>
-              <Button size="sm" fullWidth variant="ghost" iconLeft="ph:calendar-dots-bold" onClick={() => { setE(salvo); setEditando('agenda') }}>Remarcar</Button>
-              <Button size="sm" fullWidth variant="ghost" iconLeft="ph:user-minus-bold" onClick={() => setConfirmarFalta(true)}>Não compareceu</Button>
+              {registra && <Button size="sm" fullWidth iconLeft="ph:clipboard-text-bold" onClick={() => { setE({ ...salvo, status: 'realizada' }); setEditando('resultado') }}>Registrar entrevista realizada</Button>}
+              {agenda && <Button size="sm" fullWidth variant="ghost" iconLeft="ph:calendar-dots-bold" onClick={() => { setE(salvo); setEditando('agenda') }}>Remarcar</Button>}
+              {registra && <Button size="sm" fullWidth variant="ghost" iconLeft="ph:user-minus-bold" onClick={() => setConfirmarFalta(true)}>Não compareceu</Button>}
             </div>
           </div>
         )}
@@ -379,7 +416,7 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
             </p>
             {semRemarcar
               ? <p className="mt-2 rounded-lg bg-danger-bg px-3 py-2 text-[12.5px] leading-snug text-danger-ink">Limite de {ENTREVISTA_MAX_FALTAS} faltas atingido: a entrevista não é mais remarcada.</p>
-              : <Button size="sm" fullWidth className="mt-3" iconLeft="ph:calendar-plus-bold" onClick={() => { setE({ status: 'agendada', faltas }); setEditando('agenda') }}>Remarcar entrevista</Button>}
+              : agenda && <Button size="sm" fullWidth className="mt-3" iconLeft="ph:calendar-plus-bold" onClick={() => { setE({ status: 'agendada', faltas, entrevistadores: salvo.entrevistadores }); setEditando('agenda') }}>Remarcar entrevista</Button>}
           </div>
         )}
         <Modal open={confirmarFalta} title="Registrar falta na entrevista" onClose={() => setConfirmarFalta(false)}>
@@ -423,14 +460,15 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
         {salvo.status === 'realizada' && editando === null && (
           <div className="mt-2">
             <p className="text-[12.5px] text-ink-secondary">{quando}</p>
+            <Entrevistadores ids={salvo.entrevistadores} />
             <div className="mt-1.5"><Badge tone={salvo.recomendacao === 'favoravel' ? 'success' : 'danger'}>{salvo.recomendacao === 'favoravel' ? 'Favorável' : 'Desfavorável'}</Badge></div>
             {salvo.parecer && <p className="mt-1.5 text-[12.5px] leading-snug text-ink">{salvo.parecer}</p>}
-            <button type="button" onClick={() => { setE(salvo); setEditando('resultado') }} className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:pencil-simple-bold" width={13} aria-hidden /> Editar resultado</button>
+            {registra && <button type="button" onClick={() => { setE(salvo); setEditando('resultado') }} className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:underline dark:text-primary-300"><Icon icon="ph:pencil-simple-bold" width={13} aria-hidden /> Editar resultado</button>}
           </div>
         )}
       </section>
 
-      {salvo.status === 'nao-compareceu' && semRemarcar && (
+      {decide && salvo.status === 'nao-compareceu' && semRemarcar && (
         <section className="rounded-lg border border-border bg-surface p-4">
           <h3 className="mb-1 font-heading text-[14px] font-semibold text-ink">Decisão</h3>
           <p className="mb-3 text-[12.5px] leading-snug text-ink-secondary">O profissional faltou {faltas} vezes à entrevista.</p>
@@ -438,7 +476,8 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
         </section>
       )}
 
-      {salvo.status === 'realizada' && (
+      {salvo.status === 'realizada' && !decide && <Aviso titulo="Aguardando a decisão" icon="ph:hourglass-medium-bold" texto="A aprovação ou a reprovação cabe a quem tem a permissão Decidir." />}
+      {decide && salvo.status === 'realizada' && (
         <section className="rounded-lg border border-border bg-surface p-4">
           <h3 className="mb-1 font-heading text-[14px] font-semibold text-ink">Decisão</h3>
           <p className="mb-3 text-[12.5px] leading-snug text-ink-secondary">
@@ -456,9 +495,16 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
   )
 }
 
+/** Quem conduz (ou conduziu) a entrevista. */
+function Entrevistadores({ ids }: { ids?: string[] }) {
+  const nomes = nomesEntrevistadores(ids)
+  return nomes ? <p className="mt-1 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink"><Icon icon="ph:users-bold" width={14} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden /> <span><span className="sr-only">Entrevista com </span>{nomes}</span></p> : null
+}
+
 /* Cadastro reprovado: motivo interno, a escolha do profissional sobre os
    dados (base de talentos) e a opção de reabrir. */
 function Reprovado({ d, onReabrir }: { d: MngProfissionalDetalhe; onReabrir: () => void }) {
+  const { pode } = useMng()
   const ultima = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'reprovar') ?? d.analise.decisoes[d.analise.decisoes.length - 1]!
   const b = d.analise.baseTalentos
   const excluido = b?.escolha === 'excluir' || (!b?.escolha && !!b && HOJE > b.prazoEscolha)
@@ -480,13 +526,14 @@ function Reprovado({ d, onReabrir }: { d: MngProfissionalDetalhe; onReabrir: () 
       )}
       {excluido
         ? <p className="mt-3 text-[12px] text-ink-secondary">Com os dados excluídos, a análise não pode ser reaberta. Para voltar, o profissional precisa de um novo convite.</p>
-        : <Button size="sm" variant="secondary" className="mt-3" iconLeft="ph:arrow-counter-clockwise-bold" onClick={onReabrir}>Reabrir análise</Button>}
+        : pode('processo.decidir') && <Button size="sm" variant="secondary" className="mt-3" iconLeft="ph:arrow-counter-clockwise-bold" onClick={onReabrir}>Reabrir análise</Button>}
     </section>
   )
 }
 
 /* Aprovado sem empresa: prazo para enviá-la, com prorrogação ou encerramento quando vence. */
 function PrazoEmpresa({ d, onProrrogar, onEncerrar }: { d: MngProfissionalDetalhe; onProrrogar: () => void; onEncerrar: () => void }) {
+  const { pode } = useMng()
   const prazo = d.analise.prazoEmpresa
   const vencido = d.status === 'empresa-expirada'
   const faltam = prazo ? diasEntre(HOJE, prazo) : undefined
@@ -501,8 +548,8 @@ function PrazoEmpresa({ d, onProrrogar, onEncerrar }: { d: MngProfissionalDetalh
           : `Cadastro e entrevista aprovados. O profissional tem até ${fmtData(prazo)}${faltam !== undefined ? ` (${faltam} ${faltam === 1 ? 'dia' : 'dias'})` : ''} para enviar o cartão CNPJ e a conta no nome da empresa. A conferência fica disponível quando ele enviar.`}
       </p>
       <div className="mt-3 flex flex-col gap-2">
-        <Button size="sm" fullWidth variant={vencido ? 'primary' : 'secondary'} iconLeft="ph:calendar-plus-bold" onClick={onProrrogar}>Prorrogar prazo</Button>
-        {vencido && <Button size="sm" fullWidth variant="ghost" iconLeft="ph:x-bold" onClick={onEncerrar}>Encerrar cadastro</Button>}
+        {pode('processo.editar') && <Button size="sm" fullWidth variant={vencido ? 'primary' : 'secondary'} iconLeft="ph:calendar-plus-bold" onClick={onProrrogar}>Prorrogar prazo</Button>}
+        {pode('processo.decidir') && vencido && <Button size="sm" fullWidth variant="ghost" iconLeft="ph:x-bold" onClick={onEncerrar}>Encerrar cadastro</Button>}
       </div>
     </section>
   )
@@ -687,6 +734,7 @@ function ResumoCadastro({ d }: { d: MngProfissionalDetalhe }) {
       <dl className="mt-3 flex flex-col gap-1.5 text-[12.5px]">
         {aprovCad && <div className="flex justify-between gap-2"><dt className="text-ink-secondary">Documentos aprovados</dt><dd className="text-ink">{fmtData(aprovCad.em)} · {aprovCad.por}</dd></div>}
         {e.status === 'realizada' && <div className="flex justify-between gap-2"><dt className="text-ink-secondary">Entrevista</dt><dd className="text-ink">{fmtData(e.data)} · {e.recomendacao === 'favoravel' ? 'Favorável' : 'Desfavorável'}</dd></div>}
+        {nomesEntrevistadores(e.entrevistadores) && <div className="flex justify-between gap-2"><dt className="text-ink-secondary">Entrevistado por</dt><dd className="text-right text-ink">{nomesEntrevistadores(e.entrevistadores)}</dd></div>}
         {aprov && <div className="flex justify-between gap-2"><dt className="text-ink-secondary">Profissional aprovado</dt><dd className="text-ink">{fmtData(aprov.em)} · {aprov.por}</dd></div>}
       </dl>
       {e.parecer && <p className="mt-2 border-t border-border pt-2 text-[12px] leading-snug text-ink-secondary">“{e.parecer}”</p>}

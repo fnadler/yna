@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { MngTopBar } from '../../components/MngTopBar'
 import { Avatar } from '../../components/Avatar'
@@ -13,6 +13,8 @@ import { Skeleton } from '../../components/Skeleton'
 import { ErrorState } from '../../components/ErrorState'
 import { PAGE_MAX_W } from '../../lib/layout'
 import { useService } from '../../hooks/useService'
+import { useMng } from '../../contexts/MngContext'
+import { SemAcesso } from '../../components/MngAcesso'
 import { comFase, empresaDepois, mngProfissionalService, VERIF_ITEM_LABEL } from '../../services/mng'
 import { PROF_STATUS_LABEL, PROF_STATUS_TONE, mngTiposProfissional } from '../../data/mngMock'
 import { CamposTipoView, CampoTipoValor } from '../../components/CamposTipo'
@@ -26,7 +28,7 @@ import { EmailPreview } from '../../components/EmailPreview'
 import { montarEmail } from '../../data/emailsProfissional'
 import { fmtData } from '../../data/ajustesCadastro'
 import { ConferenciaDocumentos } from './ConferenciaDocumentos'
-import { ABA_DO_STATUS } from './Mng12Profissionais'
+import { moduloDoStatus } from './Mng12Profissionais'
 
 /* Mapeia o profissional do backoffice para o formato que os componentes do
    beneficiário (MatchCard / ProfessionalProfileView) esperam — mesma prévia da
@@ -60,14 +62,24 @@ const STATUS_TONE = PROF_STATUS_TONE
 export function Mng12ProfissionalDetalhe() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const { pathname, state } = useLocation()
+  const { gestor, pode } = useMng()
   const q = useService(() => mngProfissionalService.get(id), [id])
+  // O detalhe abre no módulo do status (Profissionais ou Processo seletivo).
+  const carregado = q.status === 'success' ? q.data : undefined
+  const modulo = moduloDoStatus(carregado ? carregado.status : pathname.startsWith('/mng/processo-seletivo') ? 'para-analise' : 'ativo')
+  // Sem a consulta do módulo, quem conduz entrevistas abre só os candidatos que vai entrevistar.
+  const vaiEntrevistar = carregado?.status === 'entrevista' && !!gestor.conduzEntrevistas && !!carregado.analise.entrevista.entrevistadores?.includes(gestor.id)
+  const processo = modulo.base === '/mng/processo-seletivo'
+  if (carregado ? !(pode(processo ? 'processo.ver' : 'profissionais.ver') || vaiEntrevistar) : !pode(processo ? 'processo.ver' : 'profissionais.ver') && !gestor.conduzEntrevistas) return <SemAcesso />
+  if (carregado && !pathname.startsWith(`${modulo.base}/`)) return <Navigate to={`${modulo.base}/${id}`} replace />
 
   return (
     <div className="min-h-full bg-yna-gradient-soft dark:[background-image:var(--yna-gradient-dark)]">
       <div className={`mx-auto ${PAGE_MAX_W} px-5 lg:px-8 pt-0 lg:pt-9 pb-10`}>
         <MngTopBar />
-        <button onClick={() => { const a = q.status === 'success' && q.data ? ABA_DO_STATUS[q.data.status] : 'habilitados'; navigate(a === 'habilitados' ? '/mng/profissionais' : `/mng/profissionais?aba=${a}`) }} className="mb-4 mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink lg:mt-0">
-          <Icon icon="ph:arrow-left-bold" width={15} aria-hidden /> Profissionais
+        <button onClick={() => navigate((state as { voltar?: string } | null)?.voltar ?? modulo.lista)} className="mb-4 mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink lg:mt-0">
+          <Icon icon="ph:arrow-left-bold" width={15} aria-hidden /> {modulo.label}
         </button>
 
         {q.status === 'loading' && <Skeleton className="h-40 w-full rounded-lg" />}
@@ -82,6 +94,7 @@ export function Mng12ProfissionalDetalhe() {
 }
 
 function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
+  const { pode } = useMng()
   const [preview, setPreview] = useState(false)
   const [fotoAberta, setFotoAberta] = useState(false)
   const [conta, setConta] = useState<'inativar' | 'reativar' | null>(null)
@@ -97,7 +110,7 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
   const faseEmpresa = (['aprovado', 'empresa-expirada', 'validacao', 'validacao-ajuste'] as const).some((s) => s === p.status)
   const [aba, setAba] = useState<'empresa' | 'cadastro'>('empresa')
   const fase = faseEmpresa && aba === 'empresa' ? 'empresa' : 'habilitacao'
-  const editavel = fase === 'empresa' ? p.status === 'validacao' : p.status === 'para-analise' || p.status === 'em-analise'
+  const editavel = pode('processo.editar') && (fase === 'empresa' ? p.status === 'validacao' : p.status === 'para-analise' || p.status === 'em-analise')
   const verificar = async (item: GrupoVerif, status: MngVerifStatus, obs?: string) => {
     await mngProfissionalService.verificar(p.id, item, status, obs, fase)
     await recarregar()
@@ -125,8 +138,8 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
         </div>
         <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
           {!emAnalise && <Button size="sm" variant="secondary" iconLeft="ph:eye-bold" onClick={() => setPreview(true)}>Ver perfil</Button>}
-          {p.status === 'ativo' && <Button size="sm" variant="ghost" iconLeft="ph:pause-circle-bold" onClick={() => setConta('inativar')}>Inativar</Button>}
-          {p.status === 'inativo' && <Button size="sm" variant="secondary" iconLeft="ph:play-circle-bold" onClick={() => setConta('reativar')}>Reativar</Button>}
+          {pode('profissionais.editar') && p.status === 'ativo' && <Button size="sm" variant="ghost" iconLeft="ph:pause-circle-bold" onClick={() => setConta('inativar')}>Inativar</Button>}
+          {pode('profissionais.editar') && p.status === 'inativo' && <Button size="sm" variant="secondary" iconLeft="ph:play-circle-bold" onClick={() => setConta('reativar')}>Reativar</Button>}
           <Badge tone={STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge>
         </div>
       </div>
@@ -510,6 +523,9 @@ function SecaoEmpresa({ d, editavel, onVerificar, onMudou, onAbrirCartao }: {
   d: MngProfissionalDetalhe; editavel: boolean; onVerificar: Verificar; onMudou: () => Promise<void>; onAbrirCartao?: () => void
 }) {
   const c = d.cadastro
+  // Dados bancários: fora do alcance de quem só conduz a entrevista.
+  const { pode } = useMng()
+  const verConta = pode('processo.ver') || pode('profissionais.ver')
   const dado = (chave: string, label: string, valor: string, span?: boolean) => (
     <PendenciaCampo key={chave} d={d} secao="empresa" alvo={`empresa:${chave}`} campo={{ id: chave, label, tipo: 'text', obrigatorio: true, visibilidade: 'interno' }}
       valor={valor} editavel={editavel} onMudou={onMudou} span={span}>
@@ -531,12 +547,12 @@ function SecaoEmpresa({ d, editavel, onVerificar, onMudou, onAbrirCartao }: {
         </PendenciaCampo>
       </div>
       <Subtitulo>Conta para os pagamentos</Subtitulo>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+      {!verConta ? <p className="text-[13px] text-ink-secondary">Visível só para quem tem acesso ao Processo seletivo.</p> : <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         {dado('banco', 'Banco', c.banco, true)}
         {dado('agencia', 'Agência', c.agencia)}
         {dado('conta', 'Conta com dígito', c.conta)}
         {dado('pixChave', 'Chave PIX', c.pixChave, true)}
-      </div>
+      </div>}
       <CienciaParceiro em={c.cienciaParceiroEm} />
     </Secao>
   )

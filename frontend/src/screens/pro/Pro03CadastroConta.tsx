@@ -70,7 +70,7 @@ export function Pro03CadastroConta() {
     updateCadastro({ nomeCompleto: form.nome.trim(), cpf: form.cpf, email: form.email.trim(), telefone: form.telefone, })
     // A conta passa a existir: o login reconhece este e-mail e leva de volta para onde parou.
     setContaCriada({ nome: form.nome.trim(), email: form.email.trim() })
-    if (convite?.id) proInviteService.marcarUsado(convite.id, form.email.trim())
+    if (convite?.id) proInviteService.marcarUsado(convite.id, form.email.trim(), form.telefone)
     navigate('/pro/conta-criada')
   }
 

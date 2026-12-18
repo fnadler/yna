@@ -1,3 +1,4 @@
+import { useMng } from '../../contexts/MngContext'
 import { useState } from 'react'
 import { Icon } from '@iconify/react'
 import { Button } from '../../components/Button'
@@ -49,6 +50,7 @@ export function TipoProfissionalModal({ tipo, onClose, onSaved, onDeleted }: {
   onSaved: (t: MngTipoProfissional, msg: string) => void
   onDeleted: (t: MngTipoProfissional, msg: string) => void
 }) {
+  const { isSuperAdmin } = useMng()
   const novo = tipo === 'novo'
   // Versão salva do tipo (atualiza quando a situação muda dentro do modal).
   const [salvo, setSalvo] = useState<MngTipoComVinculos | null>(null)
@@ -75,7 +77,7 @@ export function TipoProfissionalModal({ tipo, onClose, onSaved, onDeleted }: {
   return (
     <Sheet open={tipo !== null} onClose={cabecalho ? cabecalho.voltar : fechar} onBack={cabecalho?.voltar} size="lg" icon="ph:identification-card-bold"
       title={cabecalho ? cabecalho.titulo : novo ? 'Novo tipo de profissional' : `Editar ${atual?.nome ?? 'tipo'}`}
-      headerActions={!novo && !cabecalho && (
+      headerActions={isSuperAdmin && !novo && !cabecalho && (
         <button type="button" onClick={() => setConfirmacao('excluir')} aria-label="Excluir tipo" title="Excluir tipo"
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-surface-hover hover:text-danger-ink">
           <Icon icon="ph:trash-bold" width={16} aria-hidden />
@@ -259,6 +261,7 @@ function Assistente({ inicial, situacao, novo, aviso, onClose, onSaved, onSubtel
   onClose: () => void; onSaved: (t: MngTipoProfissional, msg: string) => void; onSubtela: (s: Subtela | null) => void
   onAtivar: () => void; onInativar: () => void
 }) {
+  const { isSuperAdmin } = useMng()
   const [step, setStep] = useState(0)
   const [t, setT] = useState<MngTipoComVinculos>(() => structuredClone(inicial))
   const set = (p: Partial<MngTipoProfissional>) => setT((prev) => ({ ...prev, ...p }))
@@ -306,7 +309,7 @@ function Assistente({ inicial, situacao, novo, aviso, onClose, onSaved, onSubtel
   const ativo = statusSalvo === 'ativo'
   const suspensos = situacao?.cadastrosSuspensos?.length ?? 0
   const descSituacao = ativo
-    ? 'Aparece no cadastro de profissionais e na triagem.'
+    ? `Aparece no cadastro de profissionais e na triagem.${isSuperAdmin ? '' : ' Só um Super-Admin pode inativar.'}`
     : mudou ? 'Salve as alterações antes de ativar.'
     : pendSalvo.length ? `Para ativar, falta: ${pendSalvo[0].texto.toLowerCase()}.`
     : suspensos ? `Não aparece para profissionais nem beneficiários. Ao reativar, ${plural(suspensos, 'cadastro suspenso volta', 'cadastros suspensos voltam')} para análise.`
@@ -317,7 +320,7 @@ function Assistente({ inicial, situacao, novo, aviso, onClose, onSaved, onSubtel
       {/* Situação do tipo — na edição, sempre visível (fixa no topo ao rolar). */}
       {!novo && !subtela && (
         <div className="sticky top-0 z-10 -mx-5 -mt-6 border-b border-border bg-surface-2 px-5 py-2.5 lg:-mx-6 lg:px-6">
-          <ChaveSituacao compacta on={ativo} disabled={!ativo && (mudou || pendSalvo.length > 0)}
+          <ChaveSituacao compacta on={ativo} disabled={ativo ? !isSuperAdmin : (mudou || pendSalvo.length > 0)}
             onChange={(on) => (on ? onAtivar() : onInativar())} desc={descSituacao} />
           {aviso && <p role="status" className="mt-1 text-[12px] font-medium text-success-ink">{aviso}</p>}
         </div>
@@ -392,6 +395,7 @@ function Assistente({ inicial, situacao, novo, aviso, onClose, onSaved, onSubtel
 
 /** Resumo depois de criar — aqui o administrador decide se o tipo já entra ativo. */
 function ResumoCriado({ criado, onAtualizado, onConcluir }: { criado: MngTipoComVinculos; onAtualizado: (t: MngTipoComVinculos) => void; onConcluir: () => void }) {
+  const { isSuperAdmin } = useMng()
   const [salvando, setSalvando] = useState(false)
   const pend = pendenciasTipo(criado)
   const mudar = async (on: boolean) => {
@@ -422,7 +426,7 @@ function ResumoCriado({ criado, onAtualizado, onConcluir }: { criado: MngTipoCom
         <Resumo label="Campos específicos" value={String(criado.campos.length)} />
       </div>
       <div className="mx-auto mt-4 max-w-sm text-left">
-        <ChaveSituacao on={criado.status === 'ativo'} disabled={salvando || (pend.length > 0 && criado.status !== 'ativo')}
+        <ChaveSituacao on={criado.status === 'ativo'} disabled={salvando || (!isSuperAdmin && criado.status === 'ativo') || (pend.length > 0 && criado.status !== 'ativo')}
           onChange={(on) => void mudar(on)}
           desc={criado.status === 'ativo' ? 'Aparece no cadastro de profissionais.'
             : pend.length ? `Para ativar, falta: ${pend.map((p) => p.texto.toLowerCase()).join('; ')}. Edite o tipo pela lista.`

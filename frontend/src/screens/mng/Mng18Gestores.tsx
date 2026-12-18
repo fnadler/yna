@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { MngTopBar } from '../../components/MngTopBar'
 import { PageHeader } from '../../components/PageHeader'
@@ -14,7 +15,8 @@ import { useService } from '../../hooks/useService'
 import { useMng } from '../../contexts/MngContext'
 import { mngGestorService } from '../../services/mng'
 import { PERFIL_GESTOR_LABEL } from '../../data/mngMock'
-import type { MngGestor } from '../../types'
+import { CATALOGO_PERMISSOES, ehSuperAdmin, temPermissao, verIncluido } from '../../data/permissoes'
+import type { MngGestor, MngPermissao } from '../../types'
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 const fmtData = (iso?: string) => { if (!iso) return '—'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}` }
@@ -30,7 +32,7 @@ const inputCls = 'w-full rounded border-[1.5px] border-border bg-surface px-2.5 
 /* MNG-18 — Usuários do backoffice e permissões (§8.3). */
 export function Mng18Gestores() {
   const gestores = useService(() => mngGestorService.list(), [])
-  const { isSuperAdmin } = useMng()
+  const { gestor: eu, isSuperAdmin } = useMng()
   const [nome, setNome] = useState('')
   const [perfil, setPerfil] = useState<'todos' | MngGestor['perfil']>('todos')
   const [statusF, setStatusF] = useState<'todos' | MngGestor['status']>('todos')
@@ -100,6 +102,7 @@ export function Mng18Gestores() {
                     <p className="truncate text-[12.5px] text-ink-secondary">{PERFIL_GESTOR_LABEL[g.perfil]} · {g.email}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
+                    {g.status !== 'inativo' && g.conduzEntrevistas && <span title="Conduz entrevistas" className="text-ink-secondary"><Icon icon="ph:video-camera-bold" width={16} aria-hidden /><span className="sr-only">Conduz entrevistas</span></span>}
                     {g.mfa && <span title="MFA ativo" className="text-success-ink"><Icon icon="ph:lock-key-bold" width={16} aria-hidden /></span>}
                     <Badge tone={STATUS_TONE[g.status]}>{STATUS_LABEL[g.status]}</Badge>
                   </div>
@@ -117,24 +120,24 @@ export function Mng18Gestores() {
       </div>
 
       <NovoUsuarioModal open={novo} onClose={() => setNovo(false)} onCriado={() => { setNovo(false); gestores.reload() }} />
-      <UsuarioDetalheModal gestor={sel} onClose={() => setSel(null)} onInativado={() => { setSel(null); gestores.reload() }} />
+      <UsuarioDetalheModal gestor={sel} onClose={() => setSel(null)} podeEditar={isSuperAdmin} proprio={sel?.id === eu.id} onAtualizado={(g) => { setSel(g); gestores.reload() }} onInativado={() => { setSel(null); gestores.reload() }} />
     </div>
   )
 }
 
 /* ── Modal: novo usuário (convite) ── */
 function NovoUsuarioModal({ open, onClose, onCriado }: { open: boolean; onClose: () => void; onCriado: () => void }) {
-  const [form, setForm] = useState({ nome: '', email: '', perfil: PERFIS_FUNCIONAIS[0] as MngGestor['perfil'], superAdmin: false })
+  const [form, setForm] = useState({ nome: '', email: '', perfil: PERFIS_FUNCIONAIS[0] as MngGestor['perfil'], superAdmin: false, conduzEntrevistas: false })
   const [enviado, setEnviado] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }))
   const valido = form.nome.trim().length >= 3 && /\S+@\S+\.\S+/.test(form.email)
 
-  const fechar = () => { onClose(); setTimeout(() => { setEnviado(false); setForm({ nome: '', email: '', perfil: PERFIS_FUNCIONAIS[0], superAdmin: false }) }, 200) }
+  const fechar = () => { onClose(); setTimeout(() => { setEnviado(false); setForm({ nome: '', email: '', perfil: PERFIS_FUNCIONAIS[0], superAdmin: false, conduzEntrevistas: false }) }, 200) }
   const enviar = async () => {
     if (!valido) return
     setSalvando(true)
-    await mngGestorService.criar({ nome: form.nome, email: form.email, perfil: form.perfil, superAdmin: form.superAdmin })
+    await mngGestorService.criar({ nome: form.nome, email: form.email, perfil: form.perfil, superAdmin: form.superAdmin, conduzEntrevistas: form.conduzEntrevistas })
     setSalvando(false)
     setEnviado(true)
   }
@@ -168,6 +171,10 @@ function NovoUsuarioModal({ open, onClose, onCriado }: { open: boolean; onClose:
             </span>
             <span className="text-[13px] leading-relaxed text-ink-secondary">Marcar como <span className="font-semibold text-ink">Super-Admin</span> — acesso total, inclusive à gestão de usuários.</span>
           </button>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface p-3 transition-colors hover:bg-surface-hover">
+            <input type="checkbox" checked={form.conduzEntrevistas} onChange={(e) => set('conduzEntrevistas', e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-primary" />
+            <span className="text-[13px] leading-relaxed text-ink-secondary"><span className="font-semibold text-ink">Conduz entrevistas</span>: aparece para ser escolhido nas entrevistas do Processo seletivo.</span>
+          </label>
           <div className="flex items-center gap-2 rounded-lg bg-surface-2/60 px-3 py-2.5 text-[12px] text-ink-secondary">
             <Icon icon="ph:envelope-simple-bold" width={15} className="shrink-0 text-primary dark:text-primary-300" aria-hidden />
             Ao concluir, enviamos um convite por e-mail para a pessoa criar a conta.
@@ -183,8 +190,23 @@ function NovoUsuarioModal({ open, onClose, onCriado }: { open: boolean; onClose:
 }
 
 /* ── Modal: detalhe do usuário + inativar ── */
-function UsuarioDetalheModal({ gestor, onClose, onInativado }: { gestor: MngGestor | null; onClose: () => void; onInativado: () => void }) {
+function UsuarioDetalheModal({ gestor, podeEditar, proprio, onClose, onAtualizado, onInativado }: { gestor: MngGestor | null; podeEditar: boolean; proprio: boolean; onClose: () => void; onAtualizado: (g: MngGestor) => void; onInativado: () => void }) {
   const [salvando, setSalvando] = useState(false)
+  const [mudando, setMudando] = useState(false)
+  const { simulando, verComo } = useMng()
+  const navigate = useNavigate()
+  const alternarPermissao = async (g: MngGestor, p: MngPermissao, conceder: boolean) => {
+    setMudando(true)
+    const r = await mngGestorService.definirPermissao(g.id, p, conceder)
+    setMudando(false)
+    if (r.ok) onAtualizado(r.gestor)
+  }
+  const alternarEntrevistas = async (g: MngGestor, conceder: boolean) => {
+    setMudando(true)
+    const r = await mngGestorService.definirEntrevistador(g.id, conceder)
+    setMudando(false)
+    if (r.ok) onAtualizado(r.gestor)
+  }
   const inativar = async () => {
     if (!gestor) return
     setSalvando(true)
@@ -215,9 +237,52 @@ function UsuarioDetalheModal({ gestor, onClose, onInativado }: { gestor: MngGest
             <div><dt className="text-[11px] uppercase tracking-wide text-ink-muted">Último acesso</dt><dd className="text-ink">{fmtData(gestor.ultimoAcesso)}</dd></div>
           </dl>
 
+          {gestor.status !== 'inativo' && (
+            <label className={`flex items-start gap-3 rounded-lg border border-border bg-surface p-3 ${proprio || !podeEditar ? '' : 'cursor-pointer hover:bg-surface-hover'}`}>
+              <input type="checkbox" checked={!!gestor.conduzEntrevistas} disabled={proprio || !podeEditar || mudando} onChange={(e) => void alternarEntrevistas(gestor, e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-primary" />
+              <span className="text-[13px] leading-relaxed text-ink-secondary">
+                <span className="block font-semibold text-ink">Conduz entrevistas</span>
+                Aparece para ser escolhido nas entrevistas do Processo seletivo.
+                {proprio ? ' Só outro Super-Admin pode alterar o seu cadastro.' : gestor.status === 'convidado' ? ' Vale depois que a pessoa criar a conta.' : ''}
+              </span>
+            </label>
+          )}
+
+          {gestor.status !== 'inativo' && (
+            <section>
+              <h3 className="text-[13px] font-semibold text-ink">Permissões</h3>
+              {ehSuperAdmin(gestor)
+                ? <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">Super-Admin: acesso total, sem depender de permissões.</p>
+                : (
+                  <div className="mt-1.5 divide-y divide-border rounded-lg border border-border">
+                    {CATALOGO_PERMISSOES.map((r) => (
+                      <fieldset key={r.recurso} className="px-3 py-2.5">
+                        <legend className="sr-only">{r.recurso}</legend>
+                        <p aria-hidden className="mb-1 text-[12.5px] font-semibold text-ink">{r.recurso}</p>
+                        {r.permissoes.map((p) => {
+                          const incluida = verIncluido(gestor, p.id)
+                          const travada = proprio || !podeEditar || mudando || incluida
+                          return (
+                            <label key={p.id} className={`flex items-start gap-2.5 py-1 ${travada ? '' : 'cursor-pointer'}`}>
+                              <input type="checkbox" checked={temPermissao(gestor, p.id)} disabled={travada} onChange={(e) => void alternarPermissao(gestor, p.id, e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
+                              <span className="text-[12.5px] leading-snug text-ink-secondary"><span className="font-medium text-ink">{p.acao}</span>: {p.desc}{incluida && ' Já incluída.'}</span>
+                            </label>
+                          )
+                        })}
+                      </fieldset>
+                    ))}
+                  </div>
+                )}
+            </section>
+          )}
+
+          {gestor.status === 'ativo' && !proprio && !simulando && (
+            <Button fullWidth variant="ghost" iconLeft="ph:eye-bold" onClick={() => { verComo(gestor.id); onClose(); navigate('/mng/home') }}>Ver o Manager como esta pessoa (protótipo)</Button>
+          )}
+
           {gestor.status === 'inativo' ? (
             <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-4 py-3 text-[13px] text-ink-secondary"><Icon icon="ph:prohibit-bold" width={16} aria-hidden /> Usuário inativo — sem acesso ao backoffice.</div>
-          ) : (
+          ) : podeEditar && !proprio && (
             <Button fullWidth variant="secondary" iconLeft="ph:user-minus-bold" disabled={salvando} onClick={inativar}>{salvando ? 'Inativando…' : 'Inativar usuário'}</Button>
           )}
         </div>

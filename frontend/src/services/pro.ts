@@ -51,10 +51,10 @@ export const proInviteService = {
     return c.status === 'pendente' ? { valid: true, convite } : { valid: true, usado: true, convite }
   },
   /** Conta criada pelo convite: o convite passa a "em cadastro", ligado ao e-mail da conta. */
-  marcarUsado: (id: string, email: string) => {
+  marcarUsado: (id: string, email: string, telefone: string) => {
     const c = mngConvitesProfissional.find((x) => x.id === id)
     if (!c) return
-    Object.assign(c, { status: 'em-cadastro', email, contaCriadaEm: MNG_TODAY, etapaCadastro: 0, ultimoAcessoEm: MNG_TODAY })
+    Object.assign(c, { status: 'em-cadastro', email, telefone, contaCriadaEm: MNG_TODAY, etapaCadastro: 0, ultimoAcessoEm: MNG_TODAY })
   },
 }
 

@@ -10,11 +10,13 @@ import { ErrorState } from '../../components/ErrorState'
 import { Toast } from '../../components/Toast'
 import { PAGE_MAX_W } from '../../lib/layout'
 import { useService } from '../../hooks/useService'
+import { useMng } from '../../contexts/MngContext'
 import { mngProfissionalService, type MngTipoComVinculos } from '../../services/mng'
 import { resumoDias } from '../../data/diasAtendimento'
 import { nomesGraduacoes, pendenciasTipo } from '../../data/tiposProfissional'
 import { AREA_LABEL, STATUS_TIPO_LABEL, STATUS_TIPO_TONE } from './tipoProfissionalUi'
 import { TipoProfissionalModal } from './TipoProfissionalModal'
+import { TipoProfissionalLeitura } from './TipoProfissionalLeitura'
 
 const fmtData = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
 
@@ -22,6 +24,9 @@ const fmtData = (iso: string) => new Date(iso).toLocaleDateString('pt-BR')
    abrem o cadastro por etapas em modal (MNG-20b, TipoProfissionalModal).
    Arquivados ficam fora da lista, num filtro próprio, com "Restaurar". */
 export function Mng20TiposProfissional() {
+  const { isSuperAdmin, pode } = useMng()
+  const edita = pode('tipos.editar')
+  const [consulta, setConsulta] = useState<MngTipoComVinculos | null>(null)
   const tipos = useService(() => mngProfissionalService.tipos(), [])
   // Protótipo: ?vazio=1 simula a lista sem tipos, para ver o estado vazio.
   const [params] = useSearchParams()
@@ -48,7 +53,7 @@ export function Mng20TiposProfissional() {
         <MngTopBar />
         <PageHeader
           title="Tipos de profissional" subtitle="O que cada tipo de profissional informa para se cadastrar na YNA." className="mt-2 lg:mt-0"
-          action={<Button variant="secondary" iconLeft="ph:plus-bold" onClick={() => setAberto('novo')}><span className="hidden sm:inline">Novo tipo</span></Button>}
+          action={edita && <Button variant="secondary" iconLeft="ph:plus-bold" onClick={() => setAberto('novo')}><span className="hidden sm:inline">Novo tipo</span></Button>}
         />
 
         {tipos.status === 'loading' && <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}</div>}
@@ -67,8 +72,8 @@ export function Mng20TiposProfissional() {
             )}
 
             {lista.map((t) => t.status === 'arquivado'
-              ? <CardArquivado key={t.id} t={t} restaurando={restaurando === t.id} onRestaurar={() => void restaurar(t)} />
-              : <CardTipo key={t.id} t={t} onAbrir={() => setAberto(t)} />)}
+              ? <CardArquivado key={t.id} t={t} restaurando={restaurando === t.id} onRestaurar={isSuperAdmin ? () => void restaurar(t) : undefined} />
+              : <CardTipo key={t.id} t={t} onAbrir={() => (edita ? setAberto(t) : setConsulta(t))} />)}
 
             {lista.length === 0 && !verArquivados && (
               <div className="flex flex-col items-center rounded-lg border border-dashed border-border-strong bg-surface px-6 py-12 text-center">
@@ -77,7 +82,7 @@ export function Mng20TiposProfissional() {
                 <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-ink-secondary">
                   Cada tipo define o que o profissional informa para se cadastrar na YNA: conselho de classe, graduação aceita e campos específicos. Comece pelo primeiro, como Psicólogo ou Nutricionista.
                 </p>
-                <Button className="mt-5" iconLeft="ph:plus-bold" onClick={() => setAberto('novo')}>Cadastrar tipo</Button>
+                {edita && <Button className="mt-5" iconLeft="ph:plus-bold" onClick={() => setAberto('novo')}>Cadastrar tipo</Button>}
               </div>
             )}
           </div>
@@ -87,6 +92,7 @@ export function Mng20TiposProfissional() {
       <TipoProfissionalModal tipo={aberto} onClose={() => { setAberto(null); tipos.reload() }}
         onSaved={(_, msg) => { setAberto(null); setToast(msg); tipos.reload() }}
         onDeleted={(_, msg) => { setAberto(null); setToast(msg); tipos.reload() }} />
+      <TipoProfissionalLeitura tipo={consulta} onClose={() => setConsulta(null)} />
       <Toast message={toast} onClose={() => setToast(null)} />
     </div>
   )
@@ -125,7 +131,7 @@ function CardTipo({ t, onAbrir }: { t: MngTipoComVinculos; onAbrir: () => void }
   )
 }
 
-function CardArquivado({ t, restaurando, onRestaurar }: { t: MngTipoComVinculos; restaurando: boolean; onRestaurar: () => void }) {
+function CardArquivado({ t, restaurando, onRestaurar }: { t: MngTipoComVinculos; restaurando: boolean; onRestaurar?: () => void }) {
   const evento = [...(t.historico ?? [])].reverse().find((e) => e.acao === 'arquivado')
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 sm:flex-row sm:items-center">
@@ -139,9 +145,9 @@ function CardArquivado({ t, restaurando, onRestaurar }: { t: MngTipoComVinculos;
           <p className="text-[12px] text-ink-muted">Cadastros e histórico de atendimentos preservados.</p>
         </div>
       </div>
-      <Button size="sm" variant="secondary" iconLeft="ph:arrow-counter-clockwise-bold" disabled={restaurando} onClick={onRestaurar}>
+      {onRestaurar && <Button size="sm" variant="secondary" iconLeft="ph:arrow-counter-clockwise-bold" disabled={restaurando} onClick={onRestaurar}>
         {restaurando ? 'Restaurando…' : 'Restaurar'}
-      </Button>
+      </Button>}
     </div>
   )
 }

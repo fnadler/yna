@@ -20,6 +20,9 @@ export const EMAIL_TEMPLATE_LABEL: Record<EmailProTemplate, string> = {
   'cadastro-reprovado': 'Encerramento (base de talentos)',
   'entrevista-agendada': 'Entrevista agendada',
   'entrevista-falta': 'Falta na entrevista',
+  'entrevistador-convite': 'Convite para entrevistar',
+  'entrevistador-remarcada': 'Entrevista remarcada',
+  'entrevistador-retirada': 'Saída da entrevista',
   'lembrete-empresa': 'Lembrete: enviar a empresa',
   'prazo-empresa-expirado': 'Prazo da empresa vencido',
   'conta-inativada': 'Conta inativada',
@@ -192,6 +195,40 @@ function corpoEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
           { tipo: 'nota', texto: AJUDA },
         ],
       }
+    // Aos entrevistadores (equipe YNA): só o nome do candidato, sem outros dados do cadastro.
+    case 'entrevistador-convite':
+    case 'entrevistador-remarcada': {
+      const e = ctx.entrevista
+      const remarcada = t === 'entrevistador-remarcada'
+      return {
+        assunto: remarcada ? `Entrevista com ${ctx.nome} remarcada` : `Você vai entrevistar ${ctx.nome}`,
+        preheader: e ? `${fmtData(e.data)} às ${e.hora}, por vídeo.` : 'Confira a data e o link da chamada.',
+        blocos: [
+          { tipo: 'p', texto: 'Olá.' },
+          { tipo: 'p', texto: remarcada
+            ? `A entrevista com ${ctx.nome}, do processo seletivo de profissionais, mudou. Confira os novos dados:`
+            : `Você vai conduzir a entrevista com ${ctx.nome}, do processo seletivo de profissionais.` },
+          { tipo: 'lista', itens: e ? [
+            { titulo: 'Data', texto: `${fmtData(e.data)}, às ${e.hora}` },
+            { titulo: 'Duração', texto: 'Cerca de 30 minutos' },
+            { titulo: 'Link da chamada', texto: e.link },
+          ] : [] },
+          { tipo: 'botao', texto: 'Ver o cadastro no Manager' },
+          { tipo: 'p', texto: 'Veja o cadastro antes da conversa. Depois dela, registre no Manager a recomendação e o parecer.' },
+        ],
+      }
+    }
+    case 'entrevistador-retirada': {
+      const e = ctx.entrevista
+      return {
+        assunto: `Você não participa mais da entrevista com ${ctx.nome}`,
+        preheader: 'Pode liberar o horário na sua agenda.',
+        blocos: [
+          { tipo: 'p', texto: 'Olá.' },
+          { tipo: 'p', texto: `Você não está mais entre as pessoas que vão entrevistar ${ctx.nome}${e ? `, em ${fmtData(e.data)}, às ${e.hora}` : ''}. Pode liberar o horário na sua agenda.` },
+        ],
+      }
+    }
     case 'entrevista-agendada': {
       const e = ctx.entrevista
       return {

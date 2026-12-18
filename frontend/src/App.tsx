@@ -30,7 +30,8 @@ import { Mng00Login } from './screens/mng/Mng00Login'
 import { Mng10Home } from './screens/mng/Mng10Home'
 import { Mng11Empresas } from './screens/mng/Mng11Empresas'
 import { Mng11EmpresaDetalhe } from './screens/mng/Mng11EmpresaDetalhe'
-import { Mng12Profissionais } from './screens/mng/Mng12Profissionais'
+import { Mng12ProcessoSeletivo, Mng12Profissionais } from './screens/mng/Mng12Profissionais'
+import { ExigePermissao } from './components/MngAcesso'
 import { Mng12ProfissionalDetalhe } from './screens/mng/Mng12ProfissionalDetalhe'
 import { Mng20TiposProfissional } from './screens/mng/Mng20TiposProfissional'
 import { Mng22Notificacoes } from './screens/mng/Mng22Notificacoes'
@@ -308,9 +309,11 @@ export function App() {
                 <Route path="/mng/home" element={<Mng10Home />} />
                 <Route path="/mng/empresas" element={<Mng11Empresas />} />
                 <Route path="/mng/empresas/:id" element={<Mng11EmpresaDetalhe />} />
-                <Route path="/mng/profissionais" element={<Mng12Profissionais />} />
+                <Route path="/mng/profissionais" element={<ExigePermissao permissao="profissionais.ver"><Mng12Profissionais /></ExigePermissao>} />
                 <Route path="/mng/profissionais/:id" element={<Mng12ProfissionalDetalhe />} />
-                <Route path="/mng/tipos-profissional" element={<Mng20TiposProfissional />} />
+                <Route path="/mng/processo-seletivo" element={<ExigePermissao permissao="processo.ver" entrevistador><Mng12ProcessoSeletivo /></ExigePermissao>} />
+                <Route path="/mng/processo-seletivo/:id" element={<Mng12ProfissionalDetalhe />} />
+                <Route path="/mng/tipos-profissional" element={<ExigePermissao permissao="tipos.ver"><Mng20TiposProfissional /></ExigePermissao>} />
 
                 {/* Modelos de avaliação psicossocial (NR-1). Toda a
                     configuração e customização do instrumento vive aqui. */}

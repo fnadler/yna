@@ -114,6 +114,12 @@ export interface RhNotificacao {
 /** Perfil de gestor YNA (§8.1). */
 export type MngPerfilGestor = 'super-admin' | 'comercial' | 'suporte' | 'branding'
 
+/** Permissões da Fase 2 (catálogo em data/permissoes.ts). */
+export type MngPermissao =
+  | 'profissionais.ver' | 'profissionais.editar'
+  | 'processo.ver' | 'processo.editar' | 'processo.decidir'
+  | 'tipos.ver' | 'tipos.editar'
+
 export interface MngGestor {
   id: string
   nome: string
@@ -121,6 +127,11 @@ export interface MngGestor {
   perfil: MngPerfilGestor
   /** Acesso total (independe do perfil funcional). */
   superAdmin?: boolean
+  /** Permissões efetivas: nascem como cópia das do perfil e podem ser ajustadas. */
+  permissoes?: MngPermissao[]
+  /** Pode ser escolhido para conduzir entrevistas do processo seletivo. Atributo
+     próprio do usuário: não vem do perfil nem do Super-Admin. */
+  conduzEntrevistas?: boolean
   initials: string
   palette: 'lavender' | 'pink' | 'yellow'
   status: 'ativo' | 'convidado' | 'inativo'
@@ -1006,6 +1017,9 @@ export interface MngTipoProfissional {
    os dados bancários; pode voltar em validacao-ajuste) → ativo. */
 /** 'expirado' e 'empresa-expirada' são derivados (prazo vencido), não gravados. */
 export type MngProfStatus = 'ativo' | 'para-analise' | 'em-analise' | 'requer-ajuste' | 'expirado' | 'em-espera' | 'entrevista' | 'aprovado' | 'empresa-expirada' | 'validacao' | 'validacao-ajuste' | 'reprovado' | 'inativo'
+/** Ação que depende do Manager no processo seletivo (derivada, na listagem). */
+export type MngAcaoGrupo = 'analise' | 'ajustes' | 'entrevista' | 'empresa'
+export interface MngAcaoPendente { grupo: MngAcaoGrupo; label: string; atrasada?: boolean }
 export interface MngProfissional {
   id: string
   nome: string
@@ -1032,7 +1046,11 @@ export interface MngProfissional {
   /** Aprovado sem empresa: até quando pode enviá-la (derivado da análise da empresa, na listagem). */
   prazoEmpresa?: string
   /** Em entrevista: situação e data (derivado da análise, na listagem). */
-  entrevista?: Pick<MngEntrevista, 'status' | 'data' | 'hora'>
+  entrevista?: Pick<MngEntrevista, 'status' | 'data' | 'hora' | 'entrevistadores'>
+  /** O que o Manager precisa fazer agora; ausente quando depende do profissional ou de demanda. */
+  acao?: MngAcaoPendente
+  /** Respostas do cadastro, por id do campo, para os filtros das listagens (na listagem). */
+  respostas?: Record<string, string[]>
 }
 
 /** Convite enviado pelo Manager para o profissional criar o cadastro.
@@ -1055,6 +1073,8 @@ export interface MngConviteProfissional {
   /** Em preenchimento: quando criou a conta, a etapa em que está (0 a 10,
      das 11 do cadastro) e o último acesso. */
   contaCriadaEm?: string
+  /** WhatsApp informado na criação da conta. */
+  telefone?: string
   etapaCadastro?: number
   ultimoAcessoEm?: string
   /** Em preenchimento: itens que marcou como "Enviar depois". */
@@ -1081,6 +1101,8 @@ export interface MngEntrevista {
   hora?: string
   /** Link da chamada de vídeo, enviado ao profissional por e-mail. */
   link?: string
+  /** Usuários da YNA que conduzem a entrevista (ids). */
+  entrevistadores?: string[]
   /** Quantas vezes o profissional faltou (limite: ENTREVISTA_MAX_FALTAS). */
   faltas?: number
   recomendacao?: 'favoravel' | 'desfavoravel'
@@ -1151,10 +1173,13 @@ export interface RodadaAjuste {
   comentario?: string
 }
 export type EmailProTemplate = 'ajuste-solicitado' | 'lembrete-ajuste' | 'ajustes-recebidos' | 'prazo-expirado' | 'cadastro-aprovado' | 'cadastro-em-espera' | 'aguardando-empresa' | 'empresa-validada' | 'cadastro-reprovado'
+  | 'entrevistador-convite' | 'entrevistador-remarcada' | 'entrevistador-retirada'
   | 'entrevista-agendada' | 'entrevista-falta' | 'lembrete-empresa' | 'prazo-empresa-expirado' | 'conta-inativada' | 'conta-reativada' | 'plataforma-aberta'
 export interface EmailEnviado {
   id: string
   template: EmailProTemplate
+  /** E-mails dos entrevistadores que receberam; sem `para`, foi ao profissional. */
+  para?: string[]
   /** Data do envio (ou da programação, quando `agendado`). */
   em: string
   rodada?: number

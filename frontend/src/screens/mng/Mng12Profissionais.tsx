@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '@iconify/react'
 import { MngTopBar } from '../../components/MngTopBar'
 import { PageHeader } from '../../components/PageHeader'
@@ -12,50 +12,94 @@ import { Skeleton } from '../../components/Skeleton'
 import { ErrorState } from '../../components/ErrorState'
 import { PAGE_MAX_W } from '../../lib/layout'
 import { useService } from '../../hooks/useService'
+import { useMng } from '../../contexts/MngContext'
 import { mngConviteProfissionalService, mngProfissionalService, slaAnalise } from '../../services/mng'
 import { MNG_TODAY, PROF_STATUS_LABEL, PROF_STATUS_TONE } from '../../data/mngMock'
 import { SLA_ANALISE_DIAS_UTEIS, diasEntre, fmtData } from '../../data/ajustesCadastro'
 import { montarEmail } from '../../data/emailsProfissional'
 import { Modal } from '../../components/Modal'
 import { EmailPreview } from '../../components/EmailPreview'
-import type { MngProfissional, MngProfStatus } from '../../types'
+import { SEP_SUBITEM } from '../../components/CamposTipo'
+import type { MngAcaoGrupo, MngCampoCadastro, MngProfissional, MngProfStatus } from '../../types'
 import { ConvidarProfissionalModal } from './ConvidarProfissionalModal'
 import { ConvitesProfissionais, conviteAberto } from './ConvitesProfissionais'
 import { CadastrosEmAndamento } from './CadastrosEmAndamento'
 import { CardsStatus, type CardStatusDef } from './CardsStatus'
 
-/* Etapas do profissional, uma por aba, da última para a primeira:
-   - Habilitados: atendendo (ativos) ou fora de atendimento (inativos);
-   - Aguardando empresa: aprovados sem empresa, que ainda vão enviá-la (a
-     YNA confere a empresa e a conta antes de habilitar);
-   - Em entrevista: cadastro aprovado, chamado para a entrevista;
-   - Validados: cadastro aprovado, sem demanda aberta para a entrevista;
-   - Em habilitação: análise do cadastro, ajustes ou reprovados;
-   - Em cadastro: criaram a conta e ainda não enviaram o cadastro;
-   - Convidados: receberam o convite e ainda não criaram a conta. */
-type Aba = 'habilitados' | 'empresa' | 'entrevista' | 'espera' | 'habilitacao' | 'em-cadastro' | 'convidados'
+/* Dois módulos sobre a mesma base de profissionais:
+   - Profissionais: quem já foi habilitado, atendendo (ativos) ou fora de
+     atendimento (inativos);
+   - Processo seletivo: do convite à habilitação. A primeira aba, Ações
+     pendentes, junta o que depende do Manager em qualquer etapa; as seguintes
+     são as etapas, na ordem do fluxo, e os reprovados ficam no fim:
+     1. Convidados: receberam o convite e ainda não criaram a conta;
+     2. Em cadastro: criaram a conta e ainda não enviaram o cadastro;
+     3. Em habilitação: análise do cadastro e ajustes;
+     4. Validados: cadastro aprovado, sem demanda aberta para a entrevista;
+     5. Em entrevista: cadastro aprovado, chamado para a entrevista;
+     6. Aguardando empresa: aprovados sem empresa, que ainda vão enviá-la (a
+        YNA confere a empresa e a conta antes de habilitar);
+     Reprovados: saíram do processo, em qualquer etapa. */
+type Modulo = 'profissionais' | 'processo'
+type AbaProcesso = 'pendentes' | 'convidados' | 'em-cadastro' | 'habilitacao' | 'espera' | 'entrevista' | 'empresa' | 'reprovados'
+type Aba = 'habilitados' | AbaProcesso
 /** Abas de quem já enviou o cadastro (as demais vêm dos convites). */
 type AbaProf = Exclude<Aba, 'em-cadastro' | 'convidados'>
-const ABAS: { valor: Aba; label: string; icon: string }[] = [
-  { valor: 'habilitados', label: 'Habilitados', icon: 'ph:user-check-bold' },
-  { valor: 'empresa', label: 'Aguardando empresa', icon: 'ph:buildings-bold' },
-  { valor: 'entrevista', label: 'Em entrevista', icon: 'ph:video-camera-bold' },
-  { valor: 'espera', label: 'Validados', icon: 'ph:seal-check-bold' },
-  { valor: 'habilitacao', label: 'Em habilitação', icon: 'ph:clipboard-text-bold' },
-  { valor: 'em-cadastro', label: 'Em cadastro', icon: 'ph:note-pencil-bold' },
-  { valor: 'convidados', label: 'Convidados', icon: 'ph:envelope-simple-bold' },
+/** `label`: nome curto, para as abas caberem em uma linha; `nome`: o completo,
+   usado no tooltip da aba e no ícone da etapa em Ações pendentes. */
+const ABAS_PROCESSO: { valor: AbaProcesso; label: string; nome: string; icon: string }[] = [
+  { valor: 'pendentes', label: 'Pendentes', nome: 'Ações pendentes', icon: 'ph:bell-ringing-bold' },
+  { valor: 'convidados', label: 'Convidados', nome: 'Convidados', icon: 'ph:envelope-simple-bold' },
+  { valor: 'em-cadastro', label: 'Cadastro', nome: 'Em cadastro', icon: 'ph:note-pencil-bold' },
+  { valor: 'habilitacao', label: 'Habilitação', nome: 'Em habilitação', icon: 'ph:clipboard-text-bold' },
+  { valor: 'espera', label: 'Validados', nome: 'Validados', icon: 'ph:seal-check-bold' },
+  { valor: 'entrevista', label: 'Entrevista', nome: 'Em entrevista', icon: 'ph:video-camera-bold' },
+  { valor: 'empresa', label: 'Empresa', nome: 'Aguardando empresa', icon: 'ph:buildings-bold' },
+  { valor: 'reprovados', label: 'Reprovados', nome: 'Reprovados', icon: 'ph:x-circle-bold' },
 ]
-export const ABA_DO_STATUS: Record<MngProfStatus, AbaProf> = {
+const ABA_INICIAL: AbaProcesso = 'pendentes'
+const ABA_DO_STATUS: Record<MngProfStatus, Exclude<AbaProf, 'pendentes'>> = {
   ativo: 'habilitados', inativo: 'habilitados',
-  'para-analise': 'habilitacao', 'em-analise': 'habilitacao', 'requer-ajuste': 'habilitacao', expirado: 'habilitacao', reprovado: 'habilitacao',
+  'para-analise': 'habilitacao', 'em-analise': 'habilitacao', 'requer-ajuste': 'habilitacao', expirado: 'habilitacao', reprovado: 'reprovados',
   'em-espera': 'espera', entrevista: 'entrevista',
   aprovado: 'empresa', 'empresa-expirada': 'empresa', validacao: 'empresa', 'validacao-ajuste': 'empresa',
 }
+/** Módulo do profissional conforme o status: nome, rota e lista para onde voltar. */
+export function moduloDoStatus(status: MngProfStatus): { label: string; base: string; lista: string } {
+  const aba = ABA_DO_STATUS[status]
+  return aba === 'habilitados'
+    ? { label: 'Profissionais', base: '/mng/profissionais', lista: '/mng/profissionais' }
+    : { label: 'Processo seletivo', base: '/mng/processo-seletivo', lista: `/mng/processo-seletivo?aba=${aba}` }
+}
+const estaNaAba = (p: MngProfissional, aba: Aba) => (aba === 'pendentes' ? !!p.acao : ABA_DO_STATUS[p.status] === aba)
 const dataEntrevista = (p: MngProfissional) => `${p.entrevista?.data ?? ''}${p.entrevista?.hora ?? ''}`
-/** Chave de filtro do status (o prazo expirado conta como "Em ajuste"). */
-const chaveStatus = (s: MngProfStatus): MngProfStatus => (s === 'expirado' ? 'requer-ajuste' : s)
+/** Cartão em que o profissional conta: o grupo da ação, em Ações pendentes; nas
+   demais abas, o status (o prazo expirado conta como "Em ajuste"). */
+type ChaveCard = MngProfStatus | MngAcaoGrupo
+const chaveCard = (p: MngProfissional, aba: Aba): ChaveCard => (aba === 'pendentes' && p.acao ? p.acao.grupo : p.status === 'expirado' ? 'requer-ajuste' : p.status)
 
-const CARDS: Record<AbaProf, CardStatusDef<MngProfStatus>[]> = {
+/** Opções de filtro de um campo personalizado. Em "Itens e subitens", os
+   subitens vêm recuados sob o item. Opção oculta ou retirada do tipo só
+   aparece se alguém da lista a tiver marcado. */
+function opcoesFiltro(c: MngCampoCadastro, usadas: Set<string>): { valor: string; label: string }[] {
+  if (c.tipo === 'boolean') return ['Sim', 'Não'].map((o) => ({ valor: o, label: `${c.label}: ${o}` }))
+  const base = c.tipo === 'hierarquia'
+    ? (c.itens ?? []).filter((i) => !i.oculto || usadas.has(i.nome)).flatMap((i) => [
+        { valor: i.nome, label: i.nome },
+        ...i.subitens.map((x) => ({ valor: `${i.nome}${SEP_SUBITEM}${x}`, label: `\u00A0\u00A0\u00A0${x}` })),
+      ])
+    : (c.opcoes ?? []).map((o) => ({ valor: o, label: o }))
+  const conhecidas = new Set(base.map((o) => o.valor))
+  return [...base, ...[...usadas].filter((u) => !conhecidas.has(u) && !u.includes(SEP_SUBITEM)).sort().map((o) => ({ valor: o, label: o }))]
+}
+
+const CARDS: Record<AbaProf, CardStatusDef<ChaveCard>[]> = {
+  pendentes: [
+    { valor: 'analise', label: 'Analisar cadastro', titulo: 'Cadastros para analisar ou com análise em andamento', icon: 'ph:clipboard-text-bold', tom: 'primary' },
+    { valor: 'ajustes', label: 'Conferir ajustes', titulo: 'O profissional reenviou os campos pedidos', icon: 'ph:arrow-u-up-left-bold', tom: 'warning' },
+    { valor: 'entrevista', label: 'Entrevista', titulo: 'Entrevista para agendar, registrar ou decidir', icon: 'ph:video-camera-bold', tom: 'primary' },
+    { valor: 'empresa', label: 'Empresa', titulo: 'Empresa para conferir ou prazo vencido', icon: 'ph:buildings-bold', tom: 'warning' },
+  ],
   habilitados: [
     { valor: 'ativo', label: 'Ativos', titulo: 'Atendendo na plataforma', icon: 'ph:check-circle-bold', tom: 'success' },
     { valor: 'inativo', label: 'Inativos', titulo: 'Habilitados, fora de atendimento', icon: 'ph:pause-circle-bold', tom: 'neutral' },
@@ -64,11 +108,11 @@ const CARDS: Record<AbaProf, CardStatusDef<MngProfStatus>[]> = {
     { valor: 'para-analise', label: 'Para análise', titulo: 'Cadastro enviado, análise não iniciada', icon: 'ph:tray-bold', tom: 'primary' },
     { valor: 'em-analise', label: 'Em análise', icon: 'ph:hourglass-medium-bold', tom: 'warning' },
     { valor: 'requer-ajuste', label: 'Em ajuste', titulo: 'Aguardando ajuste do profissional (inclui prazo expirado)', icon: 'ph:arrow-u-up-left-bold', tom: 'warning' },
-    { valor: 'reprovado', label: 'Reprovados', icon: 'ph:x-circle-bold', tom: 'danger' },
   ],
   // Uma situação só: sem cartões de filtro.
   entrevista: [],
   espera: [],
+  reprovados: [],
   empresa: [
     { valor: 'aprovado', label: 'Sem empresa', titulo: 'Aprovados que ainda não enviaram a empresa', icon: 'ph:hourglass-medium-bold', tom: 'neutral' },
     { valor: 'validacao', label: 'Para conferir', titulo: 'Empresa enviada, aguardando a conferência da YNA', icon: 'ph:buildings-bold', tom: 'primary' },
@@ -78,8 +122,25 @@ const CARDS: Record<AbaProf, CardStatusDef<MngProfStatus>[]> = {
 }
 
 
-/* MNG-12 — Profissionais por etapa (§8.5). */
+/* MNG-12 — Profissionais habilitados, ativos e inativos (§8.5). */
 export function Mng12Profissionais() {
+  // Links antigos das etapas (?aba=…) levam ao Processo seletivo.
+  const [params] = useSearchParams()
+  const aba = params.get('aba')
+  if (ABAS_PROCESSO.some((a) => a.valor === aba)) return <Navigate to={`/mng/processo-seletivo?aba=${aba}`} replace />
+  return <ListaProfissionais modulo="profissionais" />
+}
+
+/* MNG-12c — Processo seletivo: do convite à habilitação, por etapa (§8.5). */
+export function Mng12ProcessoSeletivo() {
+  return <ListaProfissionais modulo="processo" />
+}
+
+function ListaProfissionais({ modulo }: { modulo: Modulo }) {
+  const processo = modulo === 'processo'
+  const { gestor, isSuperAdmin, pode } = useMng()
+  // Conduz entrevistas e não tem acesso ao processo: vê só os candidatos que vai entrevistar.
+  const soEntrevistas = processo && !pode('processo.ver')
   const tipos = useService(() => mngProfissionalService.tipos(), [])
   const profs = useService(() => mngProfissionalService.list(), [])
   const convites = useService(() => mngConviteProfissionalService.list(), [])
@@ -88,73 +149,86 @@ export function Mng12Profissionais() {
   const [abertura, setAbertura] = useState(false)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const aba: Aba = ABAS.some((a) => a.valor === params.get('aba')) ? (params.get('aba') as Aba) : 'habilitados'
+  const aba: Aba = !processo ? 'habilitados' : soEntrevistas ? 'entrevista' : ABAS_PROCESSO.find((a) => a.valor === params.get('aba'))?.valor ?? ABA_INICIAL
   const [convidar, setConvidar] = useState(false)
   const [tipoSel, setTipoSel] = useState('psicologo')
-  const [statusFiltro, setStatusFiltro] = useState<MngProfStatus | 'todos'>('todos')
+  const [statusFiltro, setStatusFiltro] = useState<ChaveCard | 'todos'>('todos')
   const [nome, setNome] = useState('')
   const [uf, setUf] = useState('todos')
-  const [linha, setLinha] = useState('todos')
-  const limparFiltros = () => { setNome(''); setUf('todos'); setLinha('todos') }
-  const setAba = (a: Aba) => { setParams(a === 'habilitados' ? {} : { aba: a }, { replace: true }); setStatusFiltro('todos'); limparFiltros() }
+  // Campos personalizados do tipo marcados como filtro: id do campo → opção.
+  const [camposSel, setCamposSel] = useState<Record<string, string>>({})
+  const limparFiltros = () => { setNome(''); setUf('todos'); setCamposSel({}) }
+  const setAba = (a: AbaProcesso) => { setParams(a === ABA_INICIAL ? {} : { aba: a }, { replace: true }); setStatusFiltro('todos'); limparFiltros() }
 
-  const all = profs.status === 'success' ? profs.data : []
+  // Aba escolhida sempre visível quando as abas rolam na horizontal.
+  const abasRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const lista = abasRef.current
+    const ativa = lista?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (lista && ativa) lista.scrollLeft = ativa.offsetLeft - lista.offsetLeft - (lista.clientWidth - ativa.offsetWidth) / 2
+  }, [aba, profs.status, convites.status])
+
+  const all = (profs.status === 'success' ? profs.data : []).filter((p) => !soEntrevistas || p.entrevista?.entrevistadores?.includes(gestor.id))
   const todosConvites = convites.status === 'success' ? convites.data : []
   const abertos = todosConvites.filter(conviteAberto)
   const preenchendo = todosConvites.filter((c) => c.status === 'em-cadastro')
   const naAba = (a: Aba, tipo?: string) => (a === 'convidados' || a === 'em-cadastro'
     ? (a === 'convidados' ? abertos : preenchendo).filter((c) => !tipo || c.tipo === tipo).length
-    : all.filter((p) => ABA_DO_STATUS[p.status] === a && (!tipo || p.tipo === tipo)).length)
-  const daAba = useMemo(() => all.filter((p) => p.tipo === tipoSel && ABA_DO_STATUS[p.status] === aba), [all, tipoSel, aba])
+    : all.filter((p) => estaNaAba(p, a) && (!tipo || p.tipo === tipo)).length)
+  const daAba = useMemo(() => all.filter((p) => p.tipo === tipoSel && estaNaAba(p, aba)), [profs, soEntrevistas, gestor.id, tipoSel, aba])
 
   const counts = useMemo(() => {
-    const c: Partial<Record<MngProfStatus, number>> = {}
-    for (const p of daAba) { const k = chaveStatus(p.status); c[k] = (c[k] ?? 0) + 1 }
+    const c: Partial<Record<ChaveCard, number>> = {}
+    for (const p of daAba) { const k = chaveCard(p, aba); c[k] = (c[k] ?? 0) + 1 }
     return c
-  }, [daAba])
+  }, [daAba, aba])
   const ufs = useMemo(() => [...new Set(daAba.map((p) => p.uf))].sort(), [daAba])
-  const linhas = useMemo(() => [...new Set(daAba.flatMap((p) => p.linhasTeoricas))].sort(), [daAba])
-  const comLinha = aba === 'habilitados' // linha teórica: filtro de quem já atende
+  const filtrosCampo = useMemo(() => (tipos.status === 'success' ? tipos.data.find((t) => t.id === tipoSel)?.campos ?? [] : [])
+    .filter((c) => c.filtroManager)
+    .map((c) => ({ id: c.id, label: c.label, opcoes: opcoesFiltro(c, new Set(daAba.flatMap((p) => p.respostas?.[c.id] ?? []))) })), [tipos, tipoSel, daAba])
 
   const lista = useMemo(() => daAba.filter((p) =>
-    (statusFiltro === 'todos' || chaveStatus(p.status) === statusFiltro) &&
+    (statusFiltro === 'todos' || chaveCard(p, aba) === statusFiltro) &&
     (uf === 'todos' || p.uf === uf) &&
-    (!comLinha || linha === 'todos' || p.linhasTeoricas.includes(linha)) &&
+    Object.entries(camposSel).every(([id, v]) => p.respostas?.[id]?.includes(v)) &&
     (nome === '' || p.nome.toLowerCase().includes(nome.toLowerCase()) || p.conselho.toLowerCase().includes(nome.toLowerCase()))
-  ).sort((a, b) => (aba === 'habilitacao'
-      // Reprovados saem da fila: vão para o fim; o resto, do mais antigo na etapa.
-      ? Number(a.status === 'reprovado') - Number(b.status === 'reprovado') || (a.etapaDesde ?? '9').localeCompare(b.etapaDesde ?? '9')
+  ).sort((a, b) => (
+    // Ações pendentes: primeiro as atrasadas, depois quem está há mais tempo na etapa.
+    aba === 'pendentes' ? Number(!!b.acao?.atrasada) - Number(!!a.acao?.atrasada) || (a.etapaDesde ?? '9').localeCompare(b.etapaDesde ?? '9')
+    : aba === 'habilitacao' || aba === 'espera' ? (a.etapaDesde ?? '9').localeCompare(b.etapaDesde ?? '9')
+    : aba === 'reprovados' ? (b.etapaDesde ?? '').localeCompare(a.etapaDesde ?? '')
     // Entrevista: primeiro quem ainda não tem data, depois pela data marcada.
     : aba === 'entrevista' ? dataEntrevista(a).localeCompare(dataEntrevista(b))
-    : aba === 'espera' ? (a.etapaDesde ?? '9').localeCompare(b.etapaDesde ?? '9')
-    : aba === 'empresa' ? (a.prazoEmpresa ?? '9').localeCompare(b.prazoEmpresa ?? '9') : 0)), [daAba, statusFiltro, uf, linha, nome, comLinha, aba])
-  const ativosFiltro = [nome !== '', uf !== 'todos', comLinha && linha !== 'todos'].filter(Boolean).length
+    : aba === 'empresa' ? (a.prazoEmpresa ?? '9').localeCompare(b.prazoEmpresa ?? '9') : 0)), [daAba, statusFiltro, uf, camposSel, nome, aba])
+  const ativosFiltro = [nome !== '', uf !== 'todos', ...Object.keys(camposSel)].filter(Boolean).length
 
   return (
     <div className="min-h-full bg-yna-gradient-soft dark:[background-image:var(--yna-gradient-dark)]">
       <div className={`mx-auto ${PAGE_MAX_W} px-5 lg:px-8 pt-0 lg:pt-9 pb-10`}>
         <MngTopBar />
         <PageHeader
-          title="Profissionais" subtitle="Do convite à habilitação: cada etapa numa aba." className="mt-2 lg:mt-0"
-          action={<Button iconLeft="ph:paper-plane-tilt-bold" disabled={tipos.status !== 'success'} onClick={() => setConvidar(true)}><span className="hidden sm:inline">Convidar profissional</span></Button>}
+          title={processo ? 'Processo seletivo' : 'Profissionais'}
+          subtitle={soEntrevistas ? 'Os candidatos que você vai entrevistar.' : processo ? 'Do convite à habilitação: as ações que dependem da YNA e cada etapa, na ordem do processo.' : 'Profissionais habilitados, ativos e inativos.'}
+          className="mt-2 lg:mt-0"
+          action={processo && pode('processo.editar') && <Button iconLeft="ph:paper-plane-tilt-bold" disabled={tipos.status !== 'success'} onClick={() => setConvidar(true)}><span className="hidden sm:inline">Convidar profissional</span></Button>}
         />
 
-        {/* Abas por etapa — mesmo padrão de abas de Fatores de risco */}
-        <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1 sm:grid-cols-3 xl:grid-cols-4 min-[1340px]:flex" role="tablist" aria-label="Etapas">
-          {ABAS.map((t) => {
+        {/* Abas por etapa, sempre em uma linha: em telas estreitas, rolam na horizontal */}
+        {processo && !soEntrevistas && <div ref={abasRef} className="mb-5 flex gap-1 overflow-x-auto rounded-lg bg-surface-2 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Etapas">
+          {ABAS_PROCESSO.map((t) => {
             const n = naAba(t.valor)
             return (
-              <button key={t.valor} role="tab" aria-selected={aba === t.valor} onClick={() => setAba(t.valor)}
-                className={`flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 font-heading text-[13px] font-semibold min-[1340px]:px-1.5 transition-all ${aba === t.valor ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'}`}>
-                <Icon icon={t.icon} width={15} aria-hidden className="hidden shrink-0 sm:block min-[1340px]:hidden" />
-                <span className="truncate">{t.label}</span>
+              <button key={t.valor} role="tab" aria-selected={aba === t.valor} title={t.nome} aria-label={n > 0 ? `${t.nome}: ${n}` : t.nome} onClick={() => setAba(t.valor)}
+                className={`flex shrink-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 font-heading text-[13px] font-semibold transition-all ${aba === t.valor ? 'bg-surface text-ink shadow-xs' : 'text-ink-secondary hover:text-ink'}`}>
+                <Icon icon={t.icon} width={15} aria-hidden className="shrink-0 lg:hidden min-[1400px]:block" />
+                <span className="whitespace-nowrap">{t.label}</span>
                 {n > 0 && <span className="rounded-pill bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary">{n}</span>}
               </button>
             )
           })}
-        </div>
+        </div>}
 
-        {/* Tipo de profissional (vale para todas as abas) */}
+        {/* Tipo de profissional (no processo seletivo, vale para todas as abas) */}
         <div className="mb-5 flex flex-wrap items-center gap-2">
           {tipos.status === 'success' ? tipos.data.map((t) => {
             const ativo = tipoSel === t.id
@@ -168,7 +242,7 @@ export function Mng12Profissionais() {
               </button>
             )
           }) : <Skeleton className="h-10 w-64 rounded-pill" />}
-          <Button size="sm" variant="secondary" iconLeft="ph:gear-bold" onClick={() => navigate('/mng/tipos-profissional')}>Gerenciar tipos</Button>
+          {pode('tipos.ver') && <Button size="sm" variant="secondary" iconLeft="ph:gear-bold" onClick={() => navigate('/mng/tipos-profissional')}>{pode('tipos.editar') ? 'Gerenciar tipos' : 'Ver tipos'}</Button>}
         </div>
 
         {aba === 'convidados' ? (
@@ -177,6 +251,12 @@ export function Mng12Profissionais() {
           <CadastrosEmAndamento key={tipoSel} convites={convites} tipoSel={tipoSel} />
         ) : (<>
           {CARDS[aba].length > 0 && <CardsStatus cards={CARDS[aba]} contagem={counts} selecionado={statusFiltro} onSelecionar={setStatusFiltro} />}
+          {aba === 'pendentes' && (
+            <p className="-mt-1 mb-4 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink-secondary">
+              <Icon icon="ph:info-bold" width={14} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
+              Cadastros de todas as etapas que dependem de uma ação da YNA. A lista começa pelos atrasados e segue por quem está há mais tempo na etapa.
+            </p>
+          )}
           {aba === 'entrevista' && (
             <p className="mb-4 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink-secondary">
               <Icon icon="ph:info-bold" width={14} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
@@ -199,7 +279,7 @@ export function Mng12Profissionais() {
             <div className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-secondary">
               <span className="flex items-center gap-1.5"><Icon icon="ph:calendar-check-bold" width={14} className="text-ink-muted" aria-hidden />
                 Prazo para enviar a empresa: <strong className="font-semibold text-ink">{config.data.prazoEmpresaDias} dias</strong> após a aprovação, com lembretes na metade do prazo e 7 dias antes do fim.</span>
-              <button type="button" onClick={() => setEditarPrazo(true)} className="font-medium text-primary hover:underline dark:text-primary-300">Alterar</button>
+              {isSuperAdmin && <button type="button" onClick={() => setEditarPrazo(true)} className="font-medium text-primary hover:underline dark:text-primary-300">Alterar</button>}
             </div>
           )}
           {aba === 'habilitados' && config.status === 'success' && (
@@ -210,13 +290,13 @@ export function Mng12Profissionais() {
                   ? 'Plataforma aberta: os habilitados foram avisados e só aparecem para os beneficiários depois de confirmar a agenda e o perfil.'
                   : 'A plataforma ainda não abriu para os atendimentos. Na abertura, os habilitados ativos recebem um e-mail para confirmar a agenda e o perfil.'}
               </p>
-              {!config.data.plataformaAberta && <Button size="sm" variant="secondary" iconLeft="ph:megaphone-bold" onClick={() => setAbertura(true)}>Avisar abertura</Button>}
+              {isSuperAdmin && !config.data.plataformaAberta && <Button size="sm" variant="secondary" iconLeft="ph:megaphone-bold" onClick={() => setAbertura(true)}>Avisar abertura</Button>}
             </div>
           )}
 
           <div className="mb-4">
-            <FiltrosBar ativos={ativosFiltro} onLimpar={limparFiltros}>
-              <div className="relative lg:flex-1">
+            <FiltrosBar ativos={ativosFiltro} onLimpar={limparFiltros} desktopClassName="flex-wrap">
+              <div className="relative lg:min-w-[260px] lg:flex-1">
                 <Icon icon="ph:magnifying-glass-bold" width={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden />
                 <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Buscar por nome ou conselho…"
                   className="w-full rounded border-[1.5px] border-border bg-surface py-2.5 pl-9 pr-4 text-sm text-ink outline-none focus:border-primary" />
@@ -225,12 +305,14 @@ export function Mng12Profissionais() {
                 <option value="todos">Todos os estados</option>
                 {ufs.map((u) => <option key={u} value={u}>{u}</option>)}
               </SelectFiltro>
-              {comLinha && (
-                <SelectFiltro value={linha} onChange={setLinha} className="lg:w-52" rotulo="Linha teórica">
-                  <option value="todos">Todas as linhas</option>
-                  {linhas.map((l) => <option key={l} value={l}>{l}</option>)}
+              {/* Campos personalizados do tipo marcados como "Filtro na lista de profissionais" */}
+              {filtrosCampo.map((c) => (
+                <SelectFiltro key={c.id} value={camposSel[c.id] ?? ''} className="lg:w-52" rotulo={c.label}
+                  onChange={(v) => setCamposSel(({ [c.id]: _, ...resto }) => (v ? { ...resto, [c.id]: v } : resto))}>
+                  <option value="">{c.label}</option>
+                  {c.opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.label}</option>)}
                 </SelectFiltro>
-              )}
+              ))}
             </FiltrosBar>
           </div>
 
@@ -245,22 +327,25 @@ export function Mng12Profissionais() {
               {lista.length > 0 ? (
                 <div className="flex flex-col gap-2">
                   {lista.map((p) => (
-                    <button key={p.id} onClick={() => navigate(`/mng/profissionais/${p.id}`)} className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-hover">
+                    <button key={p.id} onClick={() => navigate(`${moduloDoStatus(p.status).base}/${p.id}`, aba === 'pendentes' ? { state: { voltar: '/mng/processo-seletivo' } } : undefined)} className="group/linha flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-hover">
+                      {aba === 'pendentes' && <IconeEtapa status={p.status} />}
                       {p.fotoUrl
                         ? <img src={p.fotoUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                         : <Avatar initials={p.initials} size={40} palette={p.palette} />}
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-heading text-sm font-semibold text-ink">{p.nome}</p>
                         <p className="truncate text-[12.5px] text-ink-secondary">{p.tipoLabel} · {p.conselho} · {p.uf}</p>
+                        {aba === 'pendentes' && p.acao && <p className={`text-[12.5px] font-medium sm:hidden ${p.acao.atrasada ? 'text-danger-ink' : 'text-ink'}`}>{p.acao.label}</p>}
                       </div>
                       <InfoEtapa p={p} aba={aba} plataformaAberta={config.status === 'success' && config.data.plataformaAberta} />
-                      <Badge tone={PROF_STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge>
+                      {/* Em Ações pendentes, no celular, a etapa e a ação já dizem a situação: o selo tiraria o espaço do nome. */}
+                      <span className={aba === 'pendentes' ? 'hidden shrink-0 sm:inline-flex' : 'inline-flex shrink-0'}><Badge tone={PROF_STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge></span>
                     </button>
                   ))}
                 </div>
               ) : (
                 <div className="rounded-lg border border-border bg-surface px-4 py-10 text-center text-sm text-ink-secondary">
-                  {daAba.length === 0 ? `Nenhum profissional ${({ habilitados: 'habilitado', habilitacao: 'em habilitação', entrevista: 'em entrevista', espera: 'validado', empresa: 'aguardando empresa' } as const)[aba]} neste tipo.` : 'Nenhum profissional para os filtros selecionados.'}
+                  {daAba.length === 0 && aba === 'pendentes' ? 'Nenhuma ação pendente neste tipo.' : daAba.length === 0 ? `Nenhum profissional ${({ habilitados: 'habilitado', habilitacao: 'em habilitação', entrevista: 'em entrevista', espera: 'validado', empresa: 'aguardando empresa', reprovados: 'reprovado', pendentes: '' } as const)[aba]} neste tipo.` : 'Nenhum profissional para os filtros selecionados.'}
                 </div>
               )}
             </>
@@ -280,6 +365,26 @@ export function Mng12Profissionais() {
   )
 }
 
+/** Etapa do candidato em Ações pendentes: o mesmo ícone da aba, com o nome num
+   tooltip (mouse ou foco na linha). No toque não há tooltip: o nome aparece
+   embaixo do ícone. */
+function IconeEtapa({ status }: { status: MngProfStatus }) {
+  const etapa = ABAS_PROCESSO.find((a) => a.valor === ABA_DO_STATUS[status])
+  if (!etapa) return null
+  return (
+    <span className="group/etapa relative flex w-16 shrink-0 flex-col items-center gap-1 sm:w-9">
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-50 text-primary transition-colors group-hover/linha:bg-surface dark:text-primary-300">
+        <Icon icon={etapa.icon} width={18} aria-hidden />
+      </span>
+      <span className="text-center text-[10.5px] leading-tight text-ink-secondary sm:hidden" aria-hidden>{etapa.label}</span>
+      <span className="sr-only">Etapa: {etapa.nome}.</span>
+      <span aria-hidden className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 hidden whitespace-nowrap rounded-lg bg-ink px-3 py-2 text-[12px] leading-snug text-surface shadow-lg sm:group-hover/etapa:block sm:group-focus-visible/linha:block">
+        Etapa: {etapa.nome}
+      </span>
+    </span>
+  )
+}
+
 /** Informação da etapa na linha: dias na análise (prazo de SLA_ANALISE_DIAS_UTEIS dias úteis),
    prazo da empresa ou data de habilitação e confirmação da agenda. */
 function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: AbaProf; plataformaAberta: boolean }) {
@@ -289,9 +394,19 @@ function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: AbaP
       {sub && <p className="text-[11px] text-ink-muted">{sub}</p>}
     </div>
   )
+  if (aba === 'pendentes') {
+    if (!p.acao) return null
+    const dias = p.etapaDesde ? diasEntre(p.etapaDesde, MNG_TODAY) : undefined
+    const sub = p.status === 'empresa-expirada' ? `Prazo da empresa venceu em ${fmtData(p.prazoEmpresa)}`
+      : p.acao.atrasada && p.status !== 'entrevista' ? 'Fora do prazo de análise'
+      : p.status === 'entrevista' && p.entrevista?.data ? `Entrevista em ${fmtData(p.entrevista.data)}`
+      : dias === undefined ? undefined : dias === 0 ? 'Na etapa desde hoje' : `Na etapa há ${dias} ${dias === 1 ? 'dia' : 'dias'}`
+    return linha(p.acao.label, sub, p.acao.atrasada ? 'text-danger-ink' : 'text-ink')
+  }
+  if (aba === 'reprovados') return p.etapaDesde ? linha(`Reprovado em ${fmtData(p.etapaDesde)}`) : null
   if (aba === 'habilitacao') {
     const sla = slaAnalise(p)
-    if (!sla || p.status === 'reprovado') return null
+    if (!sla) return null
     const dias = sla.dias === 0 ? 'Chegou hoje' : `Há ${sla.dias} ${sla.dias === 1 ? 'dia útil' : 'dias úteis'}`
     return linha(dias, sla.atrasado ? 'Fora do prazo de análise' : `Na etapa desde ${fmtData(p.etapaDesde)}`, sla.atrasado ? 'text-danger-ink' : 'text-ink-secondary')
   }

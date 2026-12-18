@@ -12,7 +12,7 @@ import type { ServiceState } from '../../hooks/useService'
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
 /* Aba Em cadastro — criaram a conta e ainda não enviaram o cadastro. Mostra só
-   em que etapa pararam e o que falta: os dados preenchidos ficam com o
+   o contato, em que etapa pararam e o que falta: os demais dados preenchidos ficam com o
    profissional até o envio. */
 export function CadastrosEmAndamento({ convites, tipoSel }: {
   convites: ServiceState<MngConviteProfissional[]> & { reload: () => void }
@@ -30,7 +30,7 @@ export function CadastrosEmAndamento({ convites, tipoSel }: {
     <>
       <p className="mb-4 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink-secondary">
         <Icon icon="ph:info-bold" width={14} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
-        Profissionais que começaram o cadastro e ainda não enviaram. Os dados preenchidos só aparecem aqui depois do envio. A lista começa por quem está há mais tempo sem acessar.
+        Profissionais que começaram o cadastro e ainda não enviaram. Além do contato, os dados preenchidos só aparecem aqui depois do envio. A lista começa por quem está há mais tempo sem acessar.
       </p>
       <div className="mb-4">
         <FiltrosBar ativos={q ? 1 : 0} onLimpar={() => setBusca('')}>
@@ -71,7 +71,18 @@ function Andamento({ c }: { c: MngConviteProfissional }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-heading text-sm font-semibold text-ink">{c.nome}</p>
-          <p className="truncate text-[12.5px] text-ink-secondary">{c.tipoLabel} · {c.email}</p>
+          <p className="flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-ink-secondary">
+            <span className="min-w-0 truncate">{c.tipoLabel} · {c.email}</span>
+            {c.telefone && (
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span aria-hidden className="hidden sm:inline">·</span>
+                <a href={`https://wa.me/55${c.telefone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label={`Abrir conversa no WhatsApp com ${c.nome}: ${c.telefone}`}
+                  className="inline-flex items-center gap-1 font-medium text-primary no-underline hover:underline dark:text-primary-300">
+                  <Icon icon="ph:whatsapp-logo-bold" width={14} aria-hidden /> {c.telefone}
+                </a>
+              </span>
+            )}
+          </p>
           <p className="text-[11.5px] text-ink-muted">Conta criada em {fmtData(c.contaCriadaEm)} · último acesso em {fmtData(c.ultimoAcessoEm)}</p>
         </div>
       </div>

@@ -259,30 +259,37 @@ function AntesDepois({ p }: { p: PendenciaCadastro }) {
 /** Rodadas de ajuste e e-mails ao profissional (enviados e agendados). */
 export function ComunicacaoCard({ d }: { d: MngProfissionalDetalhe }) {
   const [aberto, setAberto] = useState<EmailEnviado | null>(null)
-  const emails = [...d.analise.emails].sort((a, b) => a.em.localeCompare(b.em))
-  if (!emails.length && !d.analise.rodadas.length) return null
+  const todos = [...d.analise.emails].sort((a, b) => a.em.localeCompare(b.em))
+  const emails = todos.filter((e) => !e.para)
+  const aEquipe = todos.filter((e) => e.para)
+  if (!todos.length && !d.analise.rodadas.length) return null
   const rodada = rodadaAtual(d.analise.rodadas)
+  const linha = (e: EmailEnviado) => (
+    <li key={e.id}>
+      <button type="button" onClick={() => setAberto(e)} className={`flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left text-[12.5px] transition-colors hover:bg-surface-hover ${e.cancelado ? 'opacity-60' : ''}`}>
+          <Icon icon={e.cancelado ? 'ph:prohibit-bold' : e.agendado ? 'ph:clock-bold' : 'ph:envelope-simple-bold'} width={15} className={e.agendado && !e.cancelado ? 'text-warning-ink' : 'text-ink-muted'} aria-hidden />
+          <span className={`min-w-0 flex-1 truncate text-ink ${e.cancelado ? 'line-through' : ''}`}>{EMAIL_TEMPLATE_LABEL[e.template]}</span>
+          <span className="shrink-0 text-[11px] text-ink-muted">{e.cancelado ? 'cancelado' : e.agendado ? `agendado ${fmtData(e.em)}` : fmtData(e.em)}</span>
+        </button>
+    </li>
+  )
 
   return (
     <section className="rounded-lg border border-border bg-surface p-4">
       <h3 className="mb-0.5 font-heading text-[14px] font-semibold text-ink">E-mails ao profissional</h3>
       <p className="mb-2.5 text-[12px] text-ink-secondary">Enviados para {d.cadastro.email}</p>
-      <ol className="flex flex-col gap-1">
-        {emails.map((e) => (
-          <li key={e.id}>
-            <button type="button" onClick={() => setAberto(e)} className={`flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left text-[12.5px] transition-colors hover:bg-surface-hover ${e.cancelado ? 'opacity-60' : ''}`}>
-              <Icon icon={e.cancelado ? 'ph:prohibit-bold' : e.agendado ? 'ph:clock-bold' : 'ph:envelope-simple-bold'} width={15} className={e.agendado && !e.cancelado ? 'text-warning-ink' : 'text-ink-muted'} aria-hidden />
-              <span className={`min-w-0 flex-1 truncate text-ink ${e.cancelado ? 'line-through' : ''}`}>{EMAIL_TEMPLATE_LABEL[e.template]}</span>
-              <span className="shrink-0 text-[11px] text-ink-muted">{e.cancelado ? 'cancelado' : e.agendado ? `agendado ${fmtData(e.em)}` : fmtData(e.em)}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
+      <ol className="flex flex-col gap-1">{emails.map(linha)}</ol>
+      {aEquipe.length > 0 && (
+        <div className="mt-3 border-t border-border pt-3">
+          <h3 className="mb-1.5 font-heading text-[14px] font-semibold text-ink">E-mails aos entrevistadores</h3>
+          <ol className="flex flex-col gap-1">{aEquipe.map(linha)}</ol>
+        </div>
+      )}
       {rodada && !rodada.respondidaEm && d.status === 'requer-ajuste' && (
         <p className="mt-2 text-[11.5px] leading-snug text-ink-muted">Lembretes no 7º e no 14º dia do prazo. São cancelados se o profissional responder antes.</p>
       )}
       <Modal open={!!aberto} title={aberto ? EMAIL_TEMPLATE_LABEL[aberto.template] : ''} onClose={() => setAberto(null)} size="lg">
-        {aberto && <EmailPreview email={emailDe(d, aberto)} para={d.cadastro.email} em={aberto.em} agendado={aberto.agendado} />}
+        {aberto && <EmailPreview email={emailDe(d, aberto)} para={aberto.para?.join(', ') ?? d.cadastro.email} em={aberto.em} agendado={aberto.agendado} equipe={!!aberto.para} />}
       </Modal>
     </section>
   )

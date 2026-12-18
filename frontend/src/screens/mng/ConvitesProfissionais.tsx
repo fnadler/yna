@@ -6,6 +6,7 @@ import { FiltrosBar } from '../../components/FiltrosBar'
 import { Skeleton } from '../../components/Skeleton'
 import { ErrorState } from '../../components/ErrorState'
 import { Toast } from '../../components/Toast'
+import { useMng } from '../../contexts/MngContext'
 import { mngConviteProfissionalService } from '../../services/mng'
 import type { MngConviteProfissional, MngConviteStatus } from '../../types'
 import type { ServiceState } from '../../hooks/useService'
@@ -40,6 +41,7 @@ export function ConvitesProfissionais({ convites, tipoSel }: {
   /** Tipo selecionado nos chips acima das abas. */
   tipoSel: string
 }) {
+  const { pode } = useMng()
   const [statusF, setStatusF] = useState<'todos' | ConviteAberto>('todos')
   const [busca, setBusca] = useState('')
   const [convidante, setConvidante] = useState('todos')
@@ -120,14 +122,14 @@ export function ConvitesProfissionais({ convites, tipoSel }: {
                       </div>
                       <Badge tone={STATUS_TONE[c.status]}>{CONVITE_STATUS_LABEL[c.status]}</Badge>
                     </div>
-                    <div className="flex shrink-0 justify-end gap-2">
+                    {pode('processo.editar') && <div className="flex shrink-0 justify-end gap-2">
                       {c.status === 'pendente' && (
                         <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => executar(c, 'cancelar')}>Cancelar</Button>
                       )}
                       {(c.status === 'pendente' || c.status === 'expirado' || c.status === 'cancelado') && (
                         <Button size="sm" variant="secondary" iconLeft="ph:paper-plane-tilt-bold" disabled={ocupado} onClick={() => executar(c, 'reenviar')}>{ocupado ? 'Enviando…' : 'Reenviar'}</Button>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 )
               })}

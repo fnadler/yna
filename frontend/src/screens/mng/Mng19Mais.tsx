@@ -5,6 +5,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { ViewAsSwitcher } from '../../components/ViewAsSwitcher'
 import { PAGE_MAX_W } from '../../lib/layout'
 import { useMng } from '../../contexts/MngContext'
+import { acessaProcesso } from '../../data/permissoes'
 
 /* MNG-19 — Menu "Mais" (mobile). Agrupa as seções do Manager que não cabem na
    bottom-nav. Em desktop a navegação é feita pela sidebar. */
@@ -25,11 +26,12 @@ function MenuRow({ item }: { item: MaisItem }) {
 }
 
 export function Mng19Mais() {
-  const { unreadNotifs } = useMng()
+  const { gestor, pode, unreadNotifs } = useMng()
   const navigate = useNavigate()
 
   const grupos: { titulo: string; items: MaisItem[] }[] = [
     { titulo: 'Operação', items: [
+      ...(acessaProcesso(gestor) ? [{ icon: 'ph:user-plus-bold', label: 'Processo seletivo', to: '/mng/processo-seletivo' }] : []),
       { icon: 'ph:bell-bold', label: 'Notificações', to: '/mng/notificacoes', badge: unreadNotifs },
     ] },
     { titulo: 'Conformidade NR-1', items: [
@@ -38,7 +40,7 @@ export function Mng19Mais() {
     ] },
     { titulo: 'Configuração', items: [
       { icon: 'ph:users-three-bold', label: 'Usuários', to: '/mng/gestores' },
-      { icon: 'ph:identification-card-bold', label: 'Tipos de profissional', to: '/mng/tipos-profissional' },
+      ...(pode('tipos.ver') ? [{ icon: 'ph:identification-card-bold', label: 'Tipos de profissional', to: '/mng/tipos-profissional' }] : []),
     ] },
   ]
 
