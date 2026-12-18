@@ -20,6 +20,7 @@ import { ProCad01Wizard } from './screens/pro/ProCad01Wizard'
 import { ProCad02Processo } from './screens/pro/ProCad02Processo'
 import { ProCad03Ajustes } from './screens/pro/ProCad03Ajustes'
 import { ProEntrar } from './screens/pro/ProEntrar'
+import { ProPararLembretes } from './screens/pro/ProPararLembretes'
 import { ProConfirmarAgenda } from './screens/pro/ProConfirmarAgenda'
 import { ProEmpresa } from './screens/pro/ProEmpresa'
 import { RhProvider } from './contexts/RhContext'
@@ -224,6 +225,7 @@ export function App() {
                 <Route path="/pro/convite/invalido" element={<Pro02LinkInvalido />} />
                 <Route path="/pro/convite/:token" element={<Pro01Convite />} />
                 <Route path="/pro/entrar" element={<ProEntrar />} />
+                <Route path="/pro/lembretes/parar" element={<ProPararLembretes />} />
                 <Route path="/pro/cadastro" element={<Pro03CadastroConta />} />
               </Route>
 

@@ -24,24 +24,43 @@ export const somaDias = (iso: string, dias: number) => {
 }
 export const diasEntre = (de: string, ate: string) =>
   Math.round((new Date(`${ate}T12:00:00`).getTime() - new Date(`${de}T12:00:00`).getTime()) / 86400000)
-/** Dias úteis (segunda a sexta) depois de `de`, até `ate` inclusive. Sem feriados no protótipo. */
+/** Feriados nacionais de data fixa (MM-DD). A Sexta-feira Santa é calculada. Estaduais e municipais não contam. */
+const FERIADOS_FIXOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25']
+/** Sexta-feira Santa: dois dias antes da Páscoa (algoritmo de Meeus). */
+const sextaSanta = (ano: number) => {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const x = h + l - 7 * m + 114
+  return somaDias(`${ano}-${String(Math.floor(x / 31)).padStart(2, '0')}-${String((x % 31) + 1).padStart(2, '0')}`, -2)
+}
+/** Dia útil: segunda a sexta, fora dos feriados nacionais (decisão de 18/12/2026). */
+export const ehDiaUtil = (iso: string) => {
+  const w = new Date(`${iso}T12:00:00`).getDay()
+  return w !== 0 && w !== 6 && !FERIADOS_FIXOS.includes(iso.slice(5)) && iso !== sextaSanta(Number(iso.slice(0, 4)))
+}
+/** O próprio dia, se for útil, ou o dia útil mais próximo na direção dada. */
+export const ajustaDiaUtil = (iso: string, passo: 1 | -1 = 1) => { let d = iso; while (!ehDiaUtil(d)) d = somaDias(d, passo); return d }
+/** Dias úteis depois de `de`, até `ate` inclusive. */
 export const diasUteisEntre = (de: string, ate: string) => {
   let n = 0
-  for (let d = somaDias(de, 1); d <= ate; d = somaDias(d, 1)) { const w = new Date(`${d}T12:00:00`).getDay(); if (w !== 0 && w !== 6) n++ }
+  for (let d = somaDias(de, 1); d <= ate; d = somaDias(d, 1)) if (ehDiaUtil(d)) n++
   return n
 }
 /** Data que fica `n` dias úteis depois de `iso`. */
 export const somaDiasUteis = (iso: string, n: number) => {
   let d = iso
-  for (let i = 0; i < n;) { d = somaDias(d, 1); const w = new Date(`${d}T12:00:00`).getDay(); if (w !== 0 && w !== 6) i++ }
+  for (let i = 0; i < n;) { d = somaDias(d, 1); if (ehDiaUtil(d)) i++ }
   return d
 }
 /** Prazo da YNA para analisar o cadastro enviado (ou os ajustes recebidos). */
 export const SLA_ANALISE_DIAS_UTEIS = 7
-/** Faltas na entrevista: na segunda, a YNA não remarca mais. */
+/** Faltas na entrevista: na segunda, o cadastro é reprovado automaticamente. */
 export const ENTREVISTA_MAX_FALTAS = 2
-/** Canal de ajuda do profissional durante o cadastro. */
-export const CONTATO_YNA = { whatsapp: '(11) 4000-2026', whatsappLink: 'https://wa.me/551140002026', email: 'suporte@yna.care', horario: 'Segunda a sexta, das 9h às 18h' }
+/** Canal de ajuda do profissional durante o cadastro. O WhatsApp é um
+   placeholder: ao confirmar o número, trocar `whatsapp` e preencher `whatsappLink`. */
+export const CONTATO_YNA: { whatsapp: string; whatsappLink?: string; email: string; horario: string } = { whatsapp: '(00) 00000-0000 (número a confirmar)', whatsappLink: undefined, email: 'suporte@yna.care', horario: 'Segunda a sexta, das 9h às 18h' }
 
 export const fmtData = (iso?: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—')
 

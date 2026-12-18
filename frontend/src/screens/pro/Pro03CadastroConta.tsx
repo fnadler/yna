@@ -8,6 +8,7 @@ import { contaPorCpf, contaPorEmail } from '../../data/contasProfissional'
 import { cpfValido, emailOculto, mascaraCpf, soDigitos } from '../../lib/cpf'
 import { mascaraTelefone, telefoneValido } from '../../lib/telefone'
 import { proInviteService } from '../../services/pro'
+import { emailDeOutroPortal } from '../../services/mng'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
 import { CriteriosSenha, senhaForte } from '../../components/CriteriosSenha'
@@ -43,12 +44,14 @@ export function Pro03CadastroConta() {
   const handleBack = () => navigate('/pro/apresentacao/3')
 
   const jaTemConta = /\S+@\S+\.\S+/.test(form.email) && !!contaPorEmail(form.email)
+  // E-mail de quem já acessa o Admin YNA ou o Portal Empresa: precisa ser outro.
+  const emailOutroPortal = !jaTemConta && emailDeOutroPortal(form.email)
   const cpfCompleto = soDigitos(form.cpf).length === 11
   const cpfInvalido = cpfCompleto && !cpfValido(form.cpf)
   const cpfEmUso = cpfCompleto && !cpfInvalido ? contaPorCpf(form.cpf) : undefined
   const contaExistente = jaTemConta ? form.email.trim() : cpfEmUso?.email
   const invalid =
-    saving || jaTemConta || !!cpfEmUso ||
+    saving || jaTemConta || emailOutroPortal || !!cpfEmUso ||
     form.nome.trim().length < 3 ||
     !cpfCompleto || cpfInvalido ||
     !telefoneValido(form.telefone) ||
@@ -107,7 +110,8 @@ export function Pro03CadastroConta() {
             </div>
           ) : (
             <div>
-              <Input label="E-mail" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} tooltip="Para acessar a plataforma e receber avisos." />
+              <Input label="E-mail" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} tooltip="Para acessar a plataforma e receber avisos."
+                error={emailOutroPortal ? 'Este e-mail já é usado em outro acesso da YNA. Informe outro.' : undefined} />
               {convite?.email && <p className="mt-1.5 text-[12px] text-ink-secondary">O convite fica ligado a este e-mail, e todos os avisos do cadastro vão para ele. <button type="button" onClick={() => { setOutroEmail(false); update('email', convite.email) }} className="font-medium text-primary hover:underline dark:text-primary-300">Voltar ao e-mail do convite</button></p>}
             </div>
           )}
@@ -158,7 +162,7 @@ export function Pro03CadastroConta() {
     </FlowCard>
       <Modal open={documento !== null} title={documento === 'termos' ? 'Termos do Profissional' : 'Política de Privacidade'} onClose={() => setDocumento(null)} size="lg">
         <p className="mb-3 rounded-sm bg-surface-2 p-3 text-[13px] text-ink-secondary">
-          Documento jurídico em redação, de responsabilidade do jurídico da YNA. Esta área vai exibir o texto integral, com âncoras por seção.
+          Texto provisório. A versão final está em confirmação com a YNA e vai substituir o conteúdo abaixo.
         </p>
         {documento === 'termos' ? (
           <>

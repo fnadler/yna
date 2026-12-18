@@ -30,7 +30,7 @@ export function ProEntrar() {
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(false)
   const [reprovado, setReprovado] = useState<ContaProfissional | null>(null)
-  const [inativo, setInativo] = useState(false)
+  const [inativo, setInativo] = useState<'inativo' | 'suspenso' | null>(null)
   const [redefinir, setRedefinir] = useState(false)
 
   const identificar = async (e = email) => {
@@ -57,7 +57,7 @@ export function ProEntrar() {
     if (s.tipo === 'empresa-validacao') { setEtapa('empresa-validacao'); setEmpresaDepois(true); navigate('/pro/cadastro/processo'); return }
     if (s.tipo === 'ajuste-empresa') { setEtapa('empresa-validacao'); setEmpresaDepois(true); setAjuste(s.ajuste); navigate('/pro/cadastro/ajustes'); return }
     if (s.tipo === 'habilitado') { setEtapa('habilitado'); if (c.confirmarAgenda) { setAbertura('confirmar'); navigate('/pro/confirmar-agenda') } else navigate('/pro/home'); return }
-    if (s.tipo === 'inativo') { setInativo(true); return }
+    if (s.tipo === 'inativo' || s.tipo === 'suspenso') { setInativo(s.tipo); return }
     setReprovado(c)
   }
   const entrar = async () => {
@@ -72,9 +72,11 @@ export function ProEntrar() {
   if (inativo) {
     return (
       <FlowCard>
-        <FlowCabecalho rotulo="Sua conta" titulo="Sua conta está inativa" desc="Neste momento, você não aparece para os beneficiários nem recebe novos atendimentos. Se tiver dúvidas ou quiser voltar a atender, fale com a equipe da YNA." />
+        {inativo === 'suspenso'
+          ? <FlowCabecalho rotulo="Seu cadastro" titulo="Seu processo está suspenso" desc="A YNA suspendeu, por enquanto, a entrada de novos profissionais da sua área. O seu cadastro continua guardado e nenhum prazo corre nesse período. Se o processo for retomado, avisamos você por e-mail." />
+          : <FlowCabecalho rotulo="Sua conta" titulo="Sua conta está inativa" desc="Neste momento, você não aparece para os beneficiários nem recebe novos atendimentos. Se tiver dúvidas ou quiser voltar a atender, fale com a equipe da YNA." />}
         <div className="rounded-lg border border-border"><ContatoYna /></div>
-        <Button variant="secondary" fullWidth className="mt-4" onClick={() => { setInativo(false); setPasso('email'); setSenha('') }}>Voltar</Button>
+        <Button variant="secondary" fullWidth className="mt-4" onClick={() => { setInativo(null); setPasso('email'); setSenha('') }}>Voltar</Button>
       </FlowCard>
     )
   }

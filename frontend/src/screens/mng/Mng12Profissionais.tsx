@@ -238,7 +238,7 @@ function ListaProfissionais({ modulo }: { modulo: Modulo }) {
                 className={`flex items-center gap-2 rounded-pill border-[1.5px] px-4 py-2 font-heading text-sm font-medium transition-colors ${ativo ? 'border-primary bg-primary-50 text-primary dark:text-primary-300' : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink'}`}>
                 {t.nome}
                 <span className={`rounded-pill px-1.5 text-[11px] font-semibold ${ativo ? 'bg-primary/15' : 'bg-surface-2 text-ink-muted'}`}>{n}</span>
-                {t.status !== 'ativo' && <span className="text-[10px] font-normal text-ink-muted">roadmap</span>}
+                {t.status !== 'ativo' && <span className="text-[10px] font-normal text-ink-muted">{t.status === 'inativo' ? 'inativo' : 'roadmap'}</span>}
               </button>
             )
           }) : <Skeleton className="h-10 w-64 rounded-pill" />}
@@ -251,6 +251,12 @@ function ListaProfissionais({ modulo }: { modulo: Modulo }) {
           <CadastrosEmAndamento key={tipoSel} convites={convites} tipoSel={tipoSel} />
         ) : (<>
           {CARDS[aba].length > 0 && <CardsStatus cards={CARDS[aba]} contagem={counts} selecionado={statusFiltro} onSelecionar={setStatusFiltro} />}
+          {tipos.status === 'success' && tipos.data.find((t) => t.id === tipoSel)?.status === 'inativo' && aba !== 'habilitados' && aba !== 'reprovados' && (
+            <p className="mb-4 flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning-bg px-3.5 py-2.5 text-[12.5px] leading-snug text-warning-ink">
+              <Icon icon="ph:pause-circle-bold" width={15} className="mt-px shrink-0" aria-hidden />
+              Tipo inativado: os candidatos ficam suspensos na etapa em que estão, com os prazos pausados. Só as entrevistas já marcadas pedem uma ação.
+            </p>
+          )}
           {aba === 'pendentes' && (
             <p className="-mt-1 mb-4 flex items-start gap-1.5 text-[12.5px] leading-snug text-ink-secondary">
               <Icon icon="ph:info-bold" width={14} className="mt-0.5 shrink-0 text-ink-muted" aria-hidden />
@@ -339,7 +345,7 @@ function ListaProfissionais({ modulo }: { modulo: Modulo }) {
                       </div>
                       <InfoEtapa p={p} aba={aba} plataformaAberta={config.status === 'success' && config.data.plataformaAberta} />
                       {/* Em Ações pendentes, no celular, a etapa e a ação já dizem a situação: o selo tiraria o espaço do nome. */}
-                      <span className={aba === 'pendentes' ? 'hidden shrink-0 sm:inline-flex' : 'inline-flex shrink-0'}><Badge tone={PROF_STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge></span>
+                      <span className={aba === 'pendentes' ? 'hidden shrink-0 sm:inline-flex' : 'inline-flex shrink-0'}>{p.suspenso ? <Badge tone="warning">Suspenso</Badge> : <Badge tone={PROF_STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge>}</span>
                     </button>
                   ))}
                 </div>
@@ -397,12 +403,14 @@ function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: AbaP
   if (aba === 'pendentes') {
     if (!p.acao) return null
     const dias = p.etapaDesde ? diasEntre(p.etapaDesde, MNG_TODAY) : undefined
-    const sub = p.status === 'empresa-expirada' ? `Prazo da empresa venceu em ${fmtData(p.prazoEmpresa)}`
+    const sub = p.suspenso ? `Processo suspenso · ${fmtData(p.entrevista?.data)}`
+      : p.status === 'empresa-expirada' ? `Prazo da empresa venceu em ${fmtData(p.prazoEmpresa)}`
       : p.acao.atrasada && p.status !== 'entrevista' ? 'Fora do prazo de análise'
       : p.status === 'entrevista' && p.entrevista?.data ? `Entrevista em ${fmtData(p.entrevista.data)}`
       : dias === undefined ? undefined : dias === 0 ? 'Na etapa desde hoje' : `Na etapa há ${dias} ${dias === 1 ? 'dia' : 'dias'}`
     return linha(p.acao.label, sub, p.acao.atrasada ? 'text-danger-ink' : 'text-ink')
   }
+  if (p.suspenso) return linha('Processo suspenso', 'Tipo inativado, prazos pausados')
   if (aba === 'reprovados') return p.etapaDesde ? linha(`Reprovado em ${fmtData(p.etapaDesde)}`) : null
   if (aba === 'habilitacao') {
     const sla = slaAnalise(p)
@@ -415,7 +423,7 @@ function InfoEtapa({ p, aba, plataformaAberta }: { p: MngProfissional; aba: AbaP
     const quando = e?.data ? `${fmtData(e.data)}${e.hora ? ` às ${e.hora}` : ''}` : undefined
     if (!quando) return linha('Entrevista a agendar', undefined, 'text-warning-ink')
     return e!.status === 'realizada' ? linha('Entrevista realizada', `${quando} · aguardando a decisão`, 'text-success-ink')
-      : e!.status === 'nao-compareceu' ? linha('Não compareceu', quando, 'text-danger-ink')
+      : e!.status === 'nao-compareceu' ? linha('Não compareceu', `${quando} · remarcar`, 'text-danger-ink')
       : linha(quando, 'Entrevista agendada')
   }
   if (aba === 'espera') {

@@ -7,7 +7,7 @@ import { EmailPreview } from '../../components/EmailPreview'
 import { MultiSelect } from '../../components/MultiSelect'
 import { useService } from '../../hooks/useService'
 import { useMng } from '../../contexts/MngContext'
-import { mngGestorService, mngProfissionalService, itensVerificacao, pendenciasAprovacao, pendenciasRevisao, VERIF_ITEM_LABEL } from '../../services/mng'
+import { mngGestorService, mngProfissionalService, reprovadoPorFaltas, itensVerificacao, pendenciasAprovacao, pendenciasRevisao, VERIF_ITEM_LABEL } from '../../services/mng'
 import { ENTREVISTA_MAX_FALTAS, PRAZO_AJUSTE_DIAS, SECAO_LABEL, fmtData, pendenciaEmAberto, somaDias, diasEntre, HOJE } from '../../data/ajustesCadastro'
 import { PRAZO_ESCOLHA_BASE_DIAS, mngConfigCadastro, nomesEntrevistadores } from '../../data/mngMock'
 import type { GrupoVerif, MngDecisaoCadastro, MngEntrevista, MngProfissionalDetalhe, MngVerifItem, MngVerifStatus, MngVerificacao, PendenciaCadastro, PendenciaSecao } from '../../types'
@@ -115,7 +115,7 @@ export function VerificacaoSecao({ grupo, v, editavel, pendencias, onSalvar }: {
 export function PainelAnalise({ d, onMudou }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void> }) {
   const { pode } = useMng()
   const daEmpresa = d.fase === 'empresa'
-  const editavel = daEmpresa ? d.status === 'validacao' : d.status === 'para-analise' || d.status === 'em-analise'
+  const editavel = !d.suspenso && (daEmpresa ? d.status === 'validacao' : d.status === 'para-analise' || d.status === 'em-analise')
   // Cadastro visto como histórico (aprovado; a conferência atual é a da empresa).
   const historico = !daEmpresa && (['aprovado', 'validacao', 'validacao-ajuste'] as const).some((s) => s === d.status)
   const [decisao, setDecisao] = useState<TipoDecisao | null>(null)
@@ -126,7 +126,7 @@ export function PainelAnalise({ d, onMudou }: { d: MngProfissionalDetalhe; onMud
 
   return (
     <div className="flex flex-col gap-3">
-      {daEmpresa ? (
+      {d.suspenso ? <Suspenso d={d} onMudou={onMudou} /> : daEmpresa ? (
         <>
           {d.status === 'validacao-ajuste' && <SituacaoAjuste d={d} />}
           {(d.status === 'aprovado' || d.status === 'empresa-expirada') && <PrazoEmpresa d={d} onProrrogar={() => setProrrogar(true)} onEncerrar={() => setDecisao('reprovar')} />}
@@ -331,7 +331,7 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
   const [e, setE] = useState<MngEntrevista>(salvo)
   const [editando, setEditando] = useState<'agenda' | 'resultado' | null>(agenda && salvo.status === 'a-agendar' && d.status !== 'em-espera' ? 'agenda' : null)
   const faltas = salvo.faltas ?? 0
-  const semRemarcar = faltas >= ENTREVISTA_MAX_FALTAS
+  const ultimaFalta = faltas + 1 >= ENTREVISTA_MAX_FALTAS
   const [confirmarFalta, setConfirmarFalta] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const aprovadoEm = [...d.analise.decisoes].reverse().find((x) => x.tipo === 'aprovar-cadastro' || x.tipo === 'aprovar-espera')?.em
@@ -408,28 +408,25 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
           </div>
         )}
 
-        {/* Falta: até ENTREVISTA_MAX_FALTAS - 1 remarcações; depois, só reprovar. */}
+        {/* Falta: até ENTREVISTA_MAX_FALTAS - 1 remarcações; depois, a reprovação é automática. */}
         {salvo.status === 'nao-compareceu' && editando === null && (
           <div className="mt-2">
             <p className="text-[12.5px] leading-snug text-ink">
               Não compareceu à entrevista de {quando} ({faltas === 1 ? '1ª falta' : `${faltas}ª falta`}). O profissional recebeu um e-mail para combinar uma nova data.
             </p>
-            {semRemarcar
-              ? <p className="mt-2 rounded-lg bg-danger-bg px-3 py-2 text-[12.5px] leading-snug text-danger-ink">Limite de {ENTREVISTA_MAX_FALTAS} faltas atingido: a entrevista não é mais remarcada.</p>
-              : agenda && <Button size="sm" fullWidth className="mt-3" iconLeft="ph:calendar-plus-bold" onClick={() => { setE({ status: 'agendada', faltas, entrevistadores: salvo.entrevistadores }); setEditando('agenda') }}>Remarcar entrevista</Button>}
+            {agenda && <Button size="sm" fullWidth className="mt-3" iconLeft="ph:calendar-plus-bold" onClick={() => { setE({ status: 'agendada', faltas, entrevistadores: salvo.entrevistadores }); setEditando('agenda') }}>Remarcar entrevista</Button>}
           </div>
         )}
         <Modal open={confirmarFalta} title="Registrar falta na entrevista" onClose={() => setConfirmarFalta(false)}>
           <div className="flex flex-col gap-4">
             <p className="text-[13.5px] leading-relaxed text-ink-secondary">
-              {d.nome} recebe um e-mail para combinar uma nova data.{' '}
-              {faltas + 1 >= ENTREVISTA_MAX_FALTAS
-                ? <strong className="text-ink">É a {faltas + 1}ª falta: a entrevista não poderá mais ser remarcada, e o caminho é reprovar o cadastro.</strong>
-                : <>Se faltar {ENTREVISTA_MAX_FALTAS - faltas - 1 === 1 ? 'mais uma vez' : `mais ${ENTREVISTA_MAX_FALTAS - faltas - 1} vezes`}, a entrevista não é mais remarcada.</>}
+              {ultimaFalta
+                ? <><strong className="text-ink">É a {faltas + 1}ª falta: o cadastro de {d.nome} será reprovado automaticamente.</strong> O profissional recebe o e-mail neutro de encerramento e escolhe se mantém os dados. Se for o caso, o cadastro pode ser reativado na aba Reprovados.</>
+                : <>{d.nome} recebe um e-mail para combinar uma nova data. Se faltar {ENTREVISTA_MAX_FALTAS - faltas - 1 === 1 ? 'mais uma vez' : `mais ${ENTREVISTA_MAX_FALTAS - faltas - 1} vezes`}, o cadastro é reprovado automaticamente.</>}
             </p>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={() => setConfirmarFalta(false)}>Cancelar</Button>
-              <Button fullWidth disabled={salvando} onClick={() => { setConfirmarFalta(false); void salvar({ ...salvo, status: 'nao-compareceu' }) }}>Registrar falta</Button>
+              <Button fullWidth variant={ultimaFalta ? 'danger' : 'primary'} disabled={salvando} onClick={() => { setConfirmarFalta(false); void salvar({ ...salvo, status: 'nao-compareceu' }) }}>{ultimaFalta ? 'Registrar falta e reprovar' : 'Registrar falta'}</Button>
             </div>
           </div>
         </Modal>
@@ -467,14 +464,6 @@ function EtapaEntrevista({ d, onMudou, onDecidir }: { d: MngProfissionalDetalhe;
           </div>
         )}
       </section>
-
-      {decide && salvo.status === 'nao-compareceu' && semRemarcar && (
-        <section className="rounded-lg border border-border bg-surface p-4">
-          <h3 className="mb-1 font-heading text-[14px] font-semibold text-ink">Decisão</h3>
-          <p className="mb-3 text-[12.5px] leading-snug text-ink-secondary">O profissional faltou {faltas} vezes à entrevista.</p>
-          <Button fullWidth variant="danger" iconLeft="ph:x-bold" onClick={() => onDecidir('reprovar')}>Reprovar</Button>
-        </section>
-      )}
 
       {salvo.status === 'realizada' && !decide && <Aviso titulo="Aguardando a decisão" icon="ph:hourglass-medium-bold" texto="A aprovação ou a reprovação cabe a quem tem a permissão Decidir." />}
       {decide && salvo.status === 'realizada' && (
@@ -526,8 +515,43 @@ function Reprovado({ d, onReabrir }: { d: MngProfissionalDetalhe; onReabrir: () 
       )}
       {excluido
         ? <p className="mt-3 text-[12px] text-ink-secondary">Com os dados excluídos, a análise não pode ser reaberta. Para voltar, o profissional precisa de um novo convite.</p>
-        : pode('processo.decidir') && <Button size="sm" variant="secondary" className="mt-3" iconLeft="ph:arrow-counter-clockwise-bold" onClick={onReabrir}>Reabrir análise</Button>}
+        : pode('processo.decidir') && <Button size="sm" variant="secondary" className="mt-3" iconLeft="ph:arrow-counter-clockwise-bold" onClick={onReabrir}>{reprovadoPorFaltas(d) ? 'Reativar cadastro' : 'Reabrir análise'}</Button>}
     </section>
+  )
+}
+
+/* Tipo inativado: o processo para, com os prazos pausados. Uma entrevista que já
+   estava marcada precisa ser resolvida pela equipe. */
+function Suspenso({ d, onMudou }: { d: MngProfissionalDetalhe; onMudou: () => Promise<void> }) {
+  const { pode } = useMng()
+  const [confirmar, setConfirmar] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const e = d.fase === 'empresa' ? undefined : d.analise.entrevista
+  const marcada = d.status === 'entrevista' && e?.status === 'agendada'
+  const quando = marcada ? `${fmtData(e.data)} às ${e.hora}` : ''
+  const desmarcar = async () => { setSalvando(true); await mngProfissionalService.desmarcarEntrevista(d.id); setSalvando(false); setConfirmar(false); await onMudou() }
+  return (
+    <>
+      <section className="rounded-lg border border-border bg-surface-2 p-4">
+        <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-ink"><Icon icon="ph:pause-circle-bold" width={17} aria-hidden /> Processo suspenso</p>
+        <p className="mt-1 text-[12.5px] leading-snug text-ink-secondary">O tipo {d.tipoLabel} foi inativado. O cadastro fica parado nesta etapa, com os prazos pausados, e volta ao mesmo ponto se o tipo for reativado. O profissional foi avisado por e-mail.</p>
+      </section>
+      {marcada && (
+        <section className="rounded-lg border border-warning/30 bg-warning-bg p-4">
+          <p className="flex items-center gap-2 font-heading text-[14px] font-semibold text-warning-ink"><Icon icon="ph:warning-bold" width={17} aria-hidden /> Entrevista marcada para {quando}</p>
+          <p className="mt-1 text-[12.5px] leading-snug text-ink">Ela foi marcada antes da suspensão. Desmarque para avisar o candidato e quem ia entrevistar.</p>
+          <Entrevistadores ids={e.entrevistadores} />
+          {pode('processo.editar') && <Button size="sm" fullWidth className="mt-3" iconLeft="ph:calendar-x-bold" onClick={() => setConfirmar(true)}>Desmarcar entrevista</Button>}
+        </section>
+      )}
+      <Modal open={confirmar} title="Desmarcar entrevista" onClose={() => setConfirmar(false)}>
+        <p className="mb-4 text-[13.5px] leading-relaxed text-ink-secondary">{d.nome} e quem ia entrevistar recebem um e-mail avisando que a entrevista de {quando} foi desmarcada. Uma nova data pode ser combinada quando o tipo for reativado.</p>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={() => setConfirmar(false)}>Cancelar</Button>
+          <Button fullWidth disabled={salvando} onClick={() => void desmarcar()}>{salvando ? 'Enviando…' : 'Desmarcar e avisar'}</Button>
+        </div>
+      </Modal>
+    </>
   )
 }
 
@@ -615,7 +639,7 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
   const ajuste = tipo === 'ajuste'
   const comTexto = tipo !== 'aprovar' && tipo !== 'reabrir'
   const daEmpresa = d.fase === 'empresa'
-  const titulo = { 'aprovar-cadastro': 'Aprovar cadastro', aprovar: daEmpresa ? 'Habilitar profissional' : 'Aprovar profissional', ajuste: 'Devolver para ajuste', reprovar: d.status === 'empresa-expirada' ? 'Encerrar cadastro' : daEmpresa ? 'Reprovar profissional' : 'Reprovar cadastro', reabrir: 'Reabrir análise' }[tipo]
+  const titulo = { 'aprovar-cadastro': 'Aprovar cadastro', aprovar: daEmpresa ? 'Habilitar profissional' : 'Aprovar profissional', ajuste: 'Devolver para ajuste', reprovar: d.status === 'empresa-expirada' ? 'Encerrar cadastro' : daEmpresa ? 'Reprovar profissional' : 'Reprovar cadastro', reabrir: reprovadoPorFaltas(d) ? 'Reativar cadastro' : 'Reabrir análise' }[tipo]
   const fechar = () => { setMotivo(null); setErro(null); setPrevia(false); setDestino(null); onClose() }
   const confirmar = async () => {
     if (tipo === 'aprovar-cadastro' && !destino) return
@@ -634,6 +658,7 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
     : tipo === 'aprovar' ? emailDe(d, { template: daEmpresa ? 'empresa-validada' : d.cadastro.temCnpj ? 'cadastro-aprovado' : 'aguardando-empresa', em: HOJE, prazo: somaDias(HOJE, mngConfigCadastro.prazoEmpresaDias) })
     : tipo === 'aprovar-cadastro' && destino === 'aprovar-espera' ? emailDe(d, { template: 'cadastro-em-espera', em: HOJE })
     : tipo === 'reprovar' ? emailDe(d, { template: 'cadastro-reprovado', em: HOJE, prazo: somaDias(HOJE, PRAZO_ESCOLHA_BASE_DIAS) })
+    : tipo === 'reabrir' ? emailDe(d, { template: reprovadoPorFaltas(d) ? 'entrevista-reaberta' : 'cadastro-reaberto', em: HOJE })
     : null
 
   return (
@@ -647,7 +672,9 @@ function DecisaoModal({ tipo, d, texto, onClose, onDecidido }: { tipo: TipoDecis
             : <>{d.nome} é aprovado(a), mas <strong className="text-ink">só fica habilitado(a) depois de enviar a empresa e a conta no nome dela</strong>, em até <strong className="text-ink">{mngConfigCadastro.prazoEmpresaDias} dias, até {fmtData(somaDias(HOJE, mngConfigCadastro.prazoEmpresaDias))}</strong>. O e-mail explica o próximo passo e indica o parceiro contábil; os lembretes saem na metade do prazo e 7 dias antes do fim.</>)}
           {ajuste && <>{d.nome} recebe um e-mail com {rascunhos.length === 1 ? 'o campo pendenciado' : `os ${rascunhos.length} campos pendenciados`} e tem <strong className="text-ink">{PRAZO_AJUSTE_DIAS} dias, até {fmtData(prazo)}</strong>, para corrigir. Na tela de ajustes, ele vê só esses campos. Sem resposta no prazo, o cadastro expira.</>}
           {tipo === 'reprovar' && <>{d.status === 'empresa-expirada' && <>O prazo para enviar a empresa venceu e o cadastro será encerrado. </>}O profissional recebe um e-mail neutro: neste momento não será possível incluí-lo no quadro de profissionais. <strong className="text-ink">O e-mail não traz o motivo nem fala em reprovação.</strong> Ele escolhe se mantém os dados na base de talentos ou se pede a exclusão; sem escolha em {PRAZO_ESCOLHA_BASE_DIAS} dias, os dados são excluídos. Você pode reabrir a análise depois, enquanto os dados existirem.</>}
-          {tipo === 'reabrir' && <>O cadastro volta para “Em análise”, com o checklist como está.</>}
+          {tipo === 'reabrir' && (reprovadoPorFaltas(d)
+            ? <>O cadastro volta para a etapa de entrevista, com as faltas zeradas, para agendar uma nova data. {d.nome} recebe um e-mail avisando, sem promessa de aprovação.</>
+            : <>O cadastro volta para “Em análise”, com o checklist como está. {d.nome} recebe um e-mail avisando, sem promessa de resultado.</>)}
         </p>
         {tipo === 'aprovar-cadastro' && (
           <div role="radiogroup" aria-label="Destino do cadastro aprovado" className="flex flex-col gap-2">

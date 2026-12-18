@@ -12,6 +12,11 @@ import type { MngConviteProfissional, MngConviteStatus } from '../../types'
 import type { ServiceState } from '../../hooks/useService'
 import { CardsStatus, type CardStatusDef } from './CardsStatus'
 import { SelectFiltro } from '../../components/SelectFiltro'
+import { Modal } from '../../components/Modal'
+import { EmailPreview } from '../../components/EmailPreview'
+import { montarEmail } from '../../data/emailsProfissional'
+import { lembreteConviteEm } from '../../data/lembretesCadastro'
+import { MNG_TODAY } from '../../data/mngMock'
 
 /** Status visíveis na aba Convidados: quem ainda não criou a conta. Quem criou
    passa para a aba Em cadastro; quem enviou, para Em habilitação. */
@@ -47,6 +52,7 @@ export function ConvitesProfissionais({ convites, tipoSel }: {
   const [convidante, setConvidante] = useState('todos')
   const [acao, setAcao] = useState<string | null>(null) // id do convite em ação
   const [toast, setToast] = useState<string | null>(null)
+  const [lembrete, setLembrete] = useState<MngConviteProfissional | null>(null) // prévia do lembrete do convite
 
   const todos = useMemo(() => (convites.status === 'success' ? convites.data : []).filter(conviteAberto).filter((c) => c.tipo === tipoSel), [convites, tipoSel])
   const counts = useMemo(() => {
@@ -119,6 +125,12 @@ export function ConvitesProfissionais({ convites, tipoSel }: {
                                 ? `Expirou em ${fmtData(c.expiraEm)} · enviado por ${c.convidadoPor}`
                                 : `Enviado em ${fmtData(c.enviadoEm)} · por ${c.convidadoPor}`}
                         </p>
+                        {/* Um único lembrete, 2 dias antes de vencer. */}
+                        {c.status === 'pendente' && (
+                          <button type="button" onClick={() => setLembrete(c)} className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline dark:text-primary-300">
+                            <Icon icon="ph:bell-ringing-bold" width={12} aria-hidden /> {lembreteConviteEm(c) <= MNG_TODAY ? 'Lembrete enviado em' : 'Lembrete previsto para'} {fmtData(lembreteConviteEm(c))}
+                          </button>
+                        )}
                       </div>
                       <Badge tone={STATUS_TONE[c.status]}>{CONVITE_STATUS_LABEL[c.status]}</Badge>
                     </div>
@@ -141,6 +153,9 @@ export function ConvitesProfissionais({ convites, tipoSel }: {
           )}
         </>
       )}
+      <Modal open={!!lembrete} title="Lembrete do convite" onClose={() => setLembrete(null)} size="lg">
+        {lembrete && <EmailPreview convidado email={montarEmail('lembrete-convite', { nome: lembrete.nome, prazo: lembrete.expiraEm })} para={lembrete.email} em={lembreteConviteEm(lembrete)} agendado={lembreteConviteEm(lembrete) > MNG_TODAY} />}
+      </Modal>
       <Toast message={toast} onClose={() => setToast(null)} />
     </>
   )

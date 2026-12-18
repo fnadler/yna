@@ -4,7 +4,7 @@ import { fmtData } from '../data/ajustesCadastro'
 
 /* Prévia de um e-mail ao profissional, como chega na caixa de entrada:
    cabeçalho (de, para, assunto, data) e o corpo no layout da marca. */
-export function EmailPreview({ email, para, em, agendado, equipe }: { email: EmailMontado; para: string; em?: string; agendado?: boolean; /** E-mail interno, a usuários do Manager. */ equipe?: boolean }) {
+export function EmailPreview({ email, para, em, agendado, equipe, convidado }: { email: EmailMontado; /** Ainda não criou a conta. */ convidado?: boolean; para: string; em?: string; agendado?: boolean; /** E-mail interno, a usuários do Manager. */ equipe?: boolean }) {
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface">
       <dl className="grid grid-cols-[64px_1fr] gap-x-3 gap-y-1 border-b border-border bg-surface-2/60 px-4 py-3 text-[12.5px]">
@@ -42,11 +42,12 @@ export function EmailPreview({ email, para, em, agendado, equipe }: { email: Ema
               if (b.tipo === 'botao') return (
                 <p key={i} className="py-1"><span className="inline-block rounded-full bg-[#4749a8] px-6 py-3 text-[14px] font-semibold text-white">{b.texto}</span></p>
               )
+              if (b.tipo === 'link') return <p key={i} className="text-[12.5px] text-[#6b6680] underline">{b.texto}</p>
               return <p key={i} className="border-t border-[#ece9f5] pt-3.5 text-[12.5px] leading-snug text-[#6b6680]">{b.texto}</p>
             })}
           </div>
         </div>
-        <p className="mx-auto mt-3 max-w-[520px] text-center text-[11px] text-[#8a85a0]">YNA Care Hub · {equipe ? 'Você recebe este e-mail porque é usuário do Manager da YNA.' : 'Você recebe este e-mail porque se cadastrou como profissional na YNA.'}</p>
+        <p className="mx-auto mt-3 max-w-[520px] text-center text-[11px] text-[#8a85a0]">YNA Care Hub · {equipe ? 'Você recebe este e-mail porque é usuário do Manager da YNA.' : convidado ? 'Você recebe este e-mail porque foi convidado(a) para se cadastrar na YNA.' : 'Você recebe este e-mail porque se cadastrou como profissional na YNA.'}</p>
       </div>
     </div>
   )

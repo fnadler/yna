@@ -306,6 +306,11 @@ export const mngConvitesProfissional: MngConviteProfissional[] = [
   // Criaram a conta e estão preenchendo o cadastro (ainda não enviaram).
   { id: 'cv-7', nome: 'Gabriel Rocha', email: 'gabriel.rocha@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-18', expiraEm: '2026-06-25', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-06-19', telefone: '(11) 90000-0107', etapaCadastro: 3, ultimoAcessoEm: '2026-06-24', itensAdiados: ['foto-perfil'] },
   { id: 'cv-8', nome: 'Patrícia Moura', email: 'patricia.moura@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-08', expiraEm: '2026-06-15', convidadoPor: 'Fernanda Rocha', contaCriadaEm: '2026-06-09', telefone: '(31) 90000-0108', etapaCadastro: 6, ultimoAcessoEm: '2026-06-12', itensAdiados: ['conselho-certidao', 'diploma'] },
+  // Só faltam os itens adiados. Já tinha recebido o primeiro lembrete numa parada anterior.
+  { id: 'cv-9', nome: 'Simone Barros', email: 'simone.barros@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-01', expiraEm: '2026-06-08', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-06-02', telefone: '(21) 90000-0109', etapaCadastro: 10, etapasCompletas: true, ultimoAcessoEm: '2026-06-22', itensAdiados: ['video'], lembretesEnviados: [{ n: 1, em: '2026-06-05' }] },
+  // Pediu para não receber mais lembretes · recebeu os cinco e não voltou.
+  { id: 'cv-10', nome: 'Marcelo Pires', email: 'marcelo.pires@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-06-03', expiraEm: '2026-06-10', convidadoPor: 'Fernanda Rocha', contaCriadaEm: '2026-06-05', telefone: '(41) 90000-0110', etapaCadastro: 1, ultimoAcessoEm: '2026-06-09', lembretesParada: 'nao-receber', lembretesParadosEm: '2026-06-12' },
+  { id: 'cv-11', nome: 'Luciana Teles', email: 'luciana.teles@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'em-cadastro', enviadoEm: '2026-05-04', expiraEm: '2026-05-11', convidadoPor: 'Adriana Küster', contaCriadaEm: '2026-05-06', telefone: '(85) 90000-0111', etapaCadastro: 4, ultimoAcessoEm: '2026-05-07', itensAdiados: ['conselho-certidao'] },
   { id: 'cv-6', nome: 'Renata Siqueira', email: 'renata.s@ex.com', tipo: 'psicologo', tipoLabel: 'Psicólogo', status: 'pendente', enviadoEm: '2026-06-11', expiraEm: '2026-06-18', convidadoPor: 'Adriana Küster' },
 ]
 
@@ -577,6 +582,8 @@ export const analiseEmpresaDe = (id: string): MngAnaliseCadastro => (mngAnalises
   for (const [id, em] of [['p-12', '2026-06-01'], ['p-13', '2026-06-08'], ['p-14', '2026-06-22'], ['p-16', '2026-04-14']] as const) {
     const prazo = somaDiasMock(em, mngConfigCadastro.prazoEmpresaDias)
     analiseEmpresaDe(id).prazoEmpresa = prazo
+    // O e-mail da aprovação diz até quando enviar a empresa.
+    mngAnalises[id].emails = mngAnalises[id].emails.map((e) => (e.template === 'aguardando-empresa' ? { ...e, prazo } : e))
     if (id === 'p-14' || id === 'p-16') {
       const a = mngAnalises[id]
       a.emails = [{ ...a.emails[0], prazo },

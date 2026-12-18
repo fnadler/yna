@@ -11,8 +11,8 @@ import {
   mngConfigCadastro, lembretesEmpresa, PRAZO_ESCOLHA_BASE_DIAS, podeEntrevistar, mngGestorAtual,
 } from '../data/mngMock'
 import { PERMISSOES_DO_PERFIL, ehSuperAdmin } from '../data/permissoes'
-import { guardarRegrasDisponibilidade, mngGraduacoes, pendenciasTipo, slugGraduacao } from '../data/tiposProfissional'
-import { ENTREVISTA_MAX_FALTAS, LEMBRETES_AJUSTE_DIAS, PRAZO_AJUSTE_DIAS, SLA_ANALISE_DIAS_UTEIS, diasUteisEntre, pendenciaEmAberto, rodadaAtual, rodadaExpirada, somaDias as somaDiasAjuste } from '../data/ajustesCadastro'
+import { guardarRegrasDisponibilidade, mngGraduacoes, pendenciasTipo, processoSuspenso, slugGraduacao } from '../data/tiposProfissional'
+import { ENTREVISTA_MAX_FALTAS, LEMBRETES_AJUSTE_DIAS, PRAZO_AJUSTE_DIAS, SLA_ANALISE_DIAS_UTEIS, diasEntre, diasUteisEntre, pendenciaEmAberto, rodadaAtual, rodadaExpirada, somaDias as somaDiasAjuste } from '../data/ajustesCadastro'
 
 /* Camada de serviços do Manager / Backoffice YNA — mockada, com latência
    simulada. As assinaturas espelham a futura API REST; trocar o corpo por
@@ -159,6 +159,9 @@ export const mngUsuarioRhService = {
   },
 }
 
+/** Candidatos no processo seletivo (status gravados): ficam suspensos se o tipo for inativado. */
+const NO_PROCESSO: MngProfStatus[] = ['para-analise', 'em-analise', 'requer-ajuste', 'em-espera', 'entrevista', 'aprovado', 'validacao', 'validacao-ajuste']
+
 /** Vínculos de um tipo, calculados dos profissionais (mock). Sessões agendadas
    = uma próxima sessão por beneficiário em acompanhamento (estimativa do protótipo). */
 export function vinculosTipo(tipoId: string): MngTipoVinculos {
@@ -167,7 +170,7 @@ export function vinculosTipo(tipoId: string): MngTipoVinculos {
   const beneficiarios = ativos.reduce((n, p) => n + p.clientesRecorrentes, 0)
   return {
     ativos: ativos.length,
-    emAnalise: ps.filter((p) => p.status === 'para-analise' || p.status === 'em-analise' || p.status === 'requer-ajuste' || p.status === 'em-espera' || p.status === 'entrevista').length,
+    emAnalise: ps.filter((p) => NO_PROCESSO.includes(p.status)).length,
     outros: ps.filter((p) => p.status === 'reprovado' || p.status === 'inativo').length,
     beneficiarios,
     sessoesAgendadas: beneficiarios,
@@ -195,12 +198,11 @@ export const empresaDepois = (d: MngProfissionalDetalhe) =>
   Boolean(d.analiseEmpresa.enviadaEm) || d.status === 'aprovado' || d.status === 'validacao' || d.status === 'validacao-ajuste'
 
 /** Grupos verificados. Cadastro: tudo, e a empresa (com os dados bancários)
-   só para quem já tinha CNPJ. O vídeo pode vir depois: sem ele, o cadastro
-   é aprovado sem esse grupo, e o perfil só vai ao ar quando o vídeo chegar.
+   só para quem já tinha CNPJ.
    Fase da empresa: só a empresa. */
 export const itensVerificacao = (d: MngProfissionalDetalhe): GrupoVerif[] => {
   if (d.fase === 'empresa') return ['empresa']
-  const base: GrupoVerif[] = ['identidade', 'habilitacao', 'experiencia', 'perfil-publico', 'disponibilidade', ...(d.cadastro.videoApresentacao ? ['video' as const] : [])]
+  const base: GrupoVerif[] = ['identidade', 'habilitacao', 'experiencia', 'perfil-publico', 'disponibilidade', 'video']
   return d.cadastro.temCnpj && !empresaDepois(d) ? [...base, 'empresa'] : base
 }
 
@@ -235,7 +237,10 @@ export function pendenciasAprovacao(d: MngProfissionalDetalhe): string[] {
 }
 
 /** Situação exibida: "requer ajuste" com o prazo vencido aparece como expirado. */
-export function statusAtual<T extends MngProfissional>(p: T): T {
+export function statusAtual<T extends MngProfissional>(p0: T): T {
+  // Suspenso: os prazos estão parados, então nada vence.
+  if (processoSuspenso(p0.id)) return { ...p0, suspenso: true }
+  const p = { ...p0, suspenso: undefined }
   if (p.status === 'aprovado') {
     const prazo = analiseEmpresaDe(p.id).prazoEmpresa
     return prazo && MNG_TODAY > prazo ? { ...p, status: 'empresa-expirada' } : p
@@ -249,13 +254,15 @@ export const ETAPAS_COM_SLA: MngProfStatus[] = ['para-analise', 'em-analise']
 export function slaAnalise(p: MngProfissional): { dias: number; atrasado: boolean } | null {
   if (!p.etapaDesde) return null
   const dias = diasUteisEntre(p.etapaDesde, MNG_TODAY)
-  return { dias, atrasado: ETAPAS_COM_SLA.includes(p.status) && dias > SLA_ANALISE_DIAS_UTEIS }
+  return { dias, atrasado: !p.suspenso && ETAPAS_COM_SLA.includes(p.status) && dias > SLA_ANALISE_DIAS_UTEIS }
 }
 
 /** O que o Manager precisa fazer agora. Sem ação quando a vez é do profissional
    (ajuste, inclusive vencido, e envio da empresa no prazo), quando a entrevista
    ainda vai acontecer ou quando falta demanda (Validados). */
 export function acaoManager(p: MngProfissional): MngAcaoPendente | undefined {
+  // Tipo inativado: só a entrevista que já estava marcada pede uma ação.
+  if (p.suspenso) return p.status === 'entrevista' && analiseDe(p.id).entrevista.status === 'agendada' ? { grupo: 'entrevista', label: 'Resolver a entrevista marcada', atrasada: true } : undefined
   if (p.status === 'para-analise' || p.status === 'em-analise') {
     const atrasada = slaAnalise(p)?.atrasado
     if (analiseDe(p.id).pendencias.some((x) => x.status === 'respondida')) return { grupo: 'ajustes', label: 'Conferir os ajustes recebidos', atrasada }
@@ -265,7 +272,7 @@ export function acaoManager(p: MngProfissional): MngAcaoPendente | undefined {
     const e = analiseDe(p.id).entrevista
     if (e.status === 'a-agendar') return { grupo: 'entrevista', label: 'Agendar a entrevista' }
     if (e.status === 'realizada') return { grupo: 'entrevista', label: 'Decidir após a entrevista' }
-    if (e.status === 'nao-compareceu') return { grupo: 'entrevista', label: (e.faltas ?? 0) >= ENTREVISTA_MAX_FALTAS ? 'Encerrar por faltas' : 'Remarcar a entrevista' }
+    if (e.status === 'nao-compareceu') return { grupo: 'entrevista', label: 'Remarcar a entrevista' }
     return e.data && e.data <= MNG_TODAY ? { grupo: 'entrevista', label: 'Registrar o resultado da entrevista', atrasada: e.data < MNG_TODAY } : undefined
   }
   if (p.status === 'validacao') return { grupo: 'empresa', label: 'Conferir a empresa' }
@@ -284,6 +291,28 @@ function respostasFiltro(p: MngProfissional): Record<string, string[]> {
 let seqPend = 100
 const novoEmail = (template: EmailEnviado['template'], em: string, extra: Partial<EmailEnviado> = {}): EmailEnviado =>
   ({ id: `em-${++seqPend}`, template, em, ...extra })
+
+/** Reprovação: cancela os lembretes agendados, abre o prazo da base de talentos
+   e envia o e-mail neutro. `a` é a análise que guarda a decisão. */
+function encerrarCadastro(id: string, a: ReturnType<typeof analiseDe>) {
+  const prazoEscolha = somaDias(MNG_TODAY, PRAZO_ESCOLHA_BASE_DIAS)
+  analiseDe(id).baseTalentos = { prazoEscolha }
+  a.emails = [...a.emails.map((e) => (e.agendado && !e.cancelado ? { ...e, cancelado: true } : e)), novoEmail('cadastro-reprovado', MNG_TODAY, { prazo: prazoEscolha })]
+}
+/** Reprovado por faltas à entrevista: ao reabrir, volta para a entrevista. */
+export const reprovadoPorFaltas = (d: MngProfissionalDetalhe) => d.status === 'reprovado' && analiseDe(d.id).entrevista.status === 'nao-compareceu' && (analiseDe(d.id).entrevista.faltas ?? 0) >= ENTREVISTA_MAX_FALTAS
+
+/** Volta da suspensão: os prazos em andamento andam os dias em que ficaram parados. */
+function estenderPrazos(id: string, dias: number) {
+  if (dias <= 0) return
+  const p = mngProfissionais.find((x) => x.id === id)
+  if (p?.etapaDesde) p.etapaDesde = somaDias(p.etapaDesde, dias)
+  for (const a of [analiseDe(id), analiseEmpresaDe(id)]) {
+    if (a.prazoEmpresa) a.prazoEmpresa = somaDias(a.prazoEmpresa, dias)
+    a.rodadas = a.rodadas.map((r) => (r.respondidaEm ? r : { ...r, prazo: somaDias(r.prazo, dias) }))
+    a.emails = a.emails.map((e) => (e.agendado && !e.cancelado ? { ...e, em: somaDias(e.em, dias), prazo: e.prazo && somaDias(e.prazo, dias) } : e))
+  }
+}
 
 export const mngProfissionalService = {
   tipos: async (): Promise<MngTipoComVinculos[]> => { await delay(rand(250, 500)); return mngTiposProfissional.map((t) => ({ ...t, vinculos: vinculosTipo(t.id) })) },
@@ -341,7 +370,7 @@ export const mngProfissionalService = {
   pendenciar: async (id: string, e: { secao: PendenciaCadastro['secao']; alvo: string; campo: MngCampoCadastro; valorInformado: PendenciaCadastro['valorInformado']; pedido: string }, fase?: FaseAnalise): Promise<{ ok: boolean }> => {
     await delay(rand(150, 300))
     const p = mngProfissionais.find((x) => x.id === id)
-    if (!p || !EDITAVEL_FASE(fase).includes(p.status) || !e.pedido.trim()) return { ok: false }
+    if (!p || processoSuspenso(id) || !EDITAVEL_FASE(fase).includes(p.status) || !e.pedido.trim()) return { ok: false }
     const a = analiseFase(id, fase)
     // Um campo tem no máximo uma pendência em aberto.
     if (a.pendencias.some((x) => x.alvo === e.alvo && pendenciaEmAberto(x))) return { ok: false }
@@ -354,7 +383,7 @@ export const mngProfissionalService = {
     await delay(rand(150, 300))
     const a = analiseFase(id, fase)
     const x = a.pendencias.find((y) => y.id === pid)
-    if (!x || x.status !== 'rascunho') return { ok: false }
+    if (!x || processoSuspenso(id) || x.status !== 'rascunho') return { ok: false }
     a.pendencias = pedido === null ? a.pendencias.filter((y) => y.id !== pid) : a.pendencias.map((y) => (y.id === pid ? { ...y, pedido: pedido.trim() } : y))
     return { ok: true }
   },
@@ -364,7 +393,7 @@ export const mngProfissionalService = {
     await delay(rand(150, 300))
     const a = analiseFase(id, fase)
     const x = a.pendencias.find((y) => y.id === pid)
-    if (!x || x.status !== 'respondida') return { ok: false }
+    if (!x || processoSuspenso(id) || x.status !== 'respondida') return { ok: false }
     if (acao === 'manter' && !novoPedido?.trim()) return { ok: false }
     a.pendencias = a.pendencias.map((y) => (y.id === pid ? { ...y, status: acao === 'aceitar' ? 'aceita' : 'mantida' } : y))
     if (acao === 'manter') {
@@ -377,17 +406,17 @@ export const mngProfissionalService = {
   verificar: async (id: string, item: GrupoVerif, status: MngVerifStatus, obs?: string, fase?: FaseAnalise): Promise<{ ok: boolean }> => {
     await delay(rand(200, 400))
     const p = mngProfissionais.find((x) => x.id === id)
-    if (!p || !EDITAVEL_FASE(fase).includes(p.status)) return { ok: false }
+    if (!p || processoSuspenso(id) || !EDITAVEL_FASE(fase).includes(p.status)) return { ok: false }
     analiseFase(id, fase).itens[item] = { status, obs: obs?.trim() || undefined, por: usuarioAtual.nome, em: MNG_TODAY }
     if (p.status === 'para-analise') p.status = 'em-analise'
     return { ok: true }
   },
   /** Registra a entrevista (agendada por fora no MVP) — etapa depois de o cadastro ser aprovado.
      Quem está em espera avança para a entrevista quando ela é agendada. */
-  salvarEntrevista: async (id: string, e: MngEntrevista): Promise<{ ok: boolean }> => {
+  salvarEntrevista: async (id: string, e: MngEntrevista): Promise<{ ok: boolean; reprovado?: boolean }> => {
     await delay(rand(250, 450))
     const p = mngProfissionais.find((x) => x.id === id)
-    if (!p || (p.status !== 'entrevista' && !(p.status === 'em-espera' && e.status === 'agendada'))) return { ok: false }
+    if (!p || processoSuspenso(id) || (p.status !== 'entrevista' && !(p.status === 'em-espera' && e.status === 'agendada'))) return { ok: false }
     // Agendar exige ao menos uma pessoa, e todas ativas e marcadas como entrevistadoras.
     if (e.status === 'agendada' && (!e.entrevistadores?.length || !e.entrevistadores.every((x) => mngGestores.some((g) => g.id === x && podeEntrevistar(g))))) return { ok: false }
     const a = analiseDe(id)
@@ -397,9 +426,16 @@ export const mngProfissionalService = {
       a.decisoes = [...a.decisoes, { tipo: 'chamar-entrevista', por: usuarioAtual.nome, em: MNG_TODAY }]
     }
     const antes = a.entrevista
-    // Falta: conta mais uma; na segunda, a YNA não remarca mais (só reprovar).
+    // Falta: conta mais uma; na segunda, o cadastro é reprovado automaticamente.
     if (e.status === 'nao-compareceu') {
       a.entrevista = { ...antes, status: 'nao-compareceu', faltas: (antes.faltas ?? 0) + 1, por: usuarioAtual.nome }
+      if (a.entrevista.faltas! >= ENTREVISTA_MAX_FALTAS) {
+        encerrarCadastro(id, a)
+        a.decisoes = [...a.decisoes, { tipo: 'reprovar', motivo: `Reprovação automática: ${a.entrevista.faltas} faltas à entrevista.`, por: `falta registrada por ${usuarioAtual.nome}`, em: MNG_TODAY }]
+        p.status = 'reprovado'
+        p.etapaDesde = MNG_TODAY
+        return { ok: true, reprovado: true }
+      }
       a.emails = [...a.emails, novoEmail('entrevista-falta', MNG_TODAY)]
       return { ok: true }
     }
@@ -425,6 +461,18 @@ export const mngProfissionalService = {
     }
     return { ok: true }
   },
+  /** Tipo inativado com entrevista marcada: desmarca e avisa o candidato e os entrevistadores. */
+  desmarcarEntrevista: async (id: string): Promise<{ ok: boolean }> => {
+    await delay(rand(250, 450))
+    const a = analiseDe(id)
+    const e = a.entrevista
+    if (!processoSuspenso(id) || e.status !== 'agendada' || !e.data || !e.hora || !e.link) return { ok: false }
+    const entrevista = { data: e.data, hora: e.hora, link: e.link }
+    const para = (e.entrevistadores ?? []).map((x) => mngGestores.find((g) => g.id === x)).filter((g) => g?.status === 'ativo').map((g) => g!.email)
+    a.emails = [...a.emails, novoEmail('entrevista-desmarcada', MNG_TODAY, { entrevista }), ...(para.length ? [novoEmail('entrevistador-desmarcada', MNG_TODAY, { para, entrevista })] : [])]
+    a.entrevista = { status: 'a-agendar', faltas: e.faltas, entrevistadores: e.entrevistadores, por: usuarioAtual.nome }
+    return { ok: true }
+  },
   /** Decisão da análise. Aprovar exige checklist verificado e entrevista
      realizada; devolver e reprovar exigem motivo. Aprovado sem CNPJ fica
      aguardando a empresa para começar a atender. */
@@ -433,6 +481,7 @@ export const mngProfissionalService = {
     const p = mngProfissionais.find((x) => x.id === id)
     const d0 = mngProfissionalDetalhe(id)
     if (!p || !d0) return { ok: false, erro: 'Profissional não encontrado.' }
+    if (processoSuspenso(id)) return { ok: false, erro: 'O processo está suspenso: o tipo de profissional foi inativado.' }
     if (tipo === 'reprovar' && !motivo?.trim()) return { ok: false, erro: 'Informe o motivo.' }
     if (fase === 'empresa') return decidirEmpresa(p, comFase(d0, 'empresa'), tipo, motivo)
     const d = statusAtual(d0)
@@ -466,19 +515,23 @@ export const mngProfissionalService = {
       a.emails = [...a.emails, novoEmail('aguardando-empresa', MNG_TODAY, { prazo }),
         ...lembretesEmpresa(MNG_TODAY, prazo).map((dia) => novoEmail('lembrete-empresa', dia, { prazo, agendado: true }))]
     } else if (tipo === 'aprovar') a.emails = [...a.emails, novoEmail('cadastro-aprovado', MNG_TODAY)]
-    if (tipo === 'reprovar') {
-      // Reprovar encerra a rodada aberta: lembretes futuros são cancelados.
-      // O profissional escolhe se mantém os dados na base de talentos.
-      const prazoEscolha = somaDias(MNG_TODAY, PRAZO_ESCOLHA_BASE_DIAS)
-      a.baseTalentos = { prazoEscolha }
-      a.emails = [...a.emails.map((e) => (e.agendado && !e.cancelado ? { ...e, cancelado: true } : e)), novoEmail('cadastro-reprovado', MNG_TODAY, { prazo: prazoEscolha })]
+    if (tipo === 'reprovar') encerrarCadastro(id, a)
+    // Reabrir: quem foi reprovado por faltas volta para a entrevista, com as faltas zeradas; os demais, para a análise.
+    const voltaEntrevista = tipo === 'reabrir' && reprovadoPorFaltas(d)
+    if (tipo === 'reabrir') {
+      if (p.status !== 'reprovado') return { ok: false, erro: 'Só um cadastro reprovado pode ser reaberto.' }
+      const b = a.baseTalentos
+      if (b?.escolha === 'excluir' || (b && !b.escolha && MNG_TODAY > b.prazoEscolha)) return { ok: false, erro: 'Os dados foram excluídos: o profissional precisa de um novo convite.' }
+      a.baseTalentos = undefined
+      if (voltaEntrevista) a.entrevista = { status: 'a-agendar', entrevistadores: a.entrevista.entrevistadores }
+      a.emails = [...a.emails, novoEmail(voltaEntrevista ? 'entrevista-reaberta' : 'cadastro-reaberto', MNG_TODAY)]
     }
     // Aprovado sem demanda aberta: avisa que fica em espera até a YNA chamar para a entrevista.
     if (tipo === 'aprovar-espera') a.emails = [...a.emails, novoEmail('cadastro-em-espera', MNG_TODAY)]
     p.etapaDesde = MNG_TODAY
     if (tipo === 'aprovar' && !semEmpresa) p.habilitadoEm = MNG_TODAY
     a.decisoes = [...a.decisoes, { tipo, motivo: motivo?.trim() || undefined, por: usuarioAtual.nome, em: MNG_TODAY }]
-    p.status = tipo === 'aprovar' ? (semEmpresa ? 'aprovado' : 'ativo') : tipo === 'aprovar-cadastro' ? 'entrevista' : tipo === 'aprovar-espera' ? 'em-espera' : tipo === 'ajuste' ? 'requer-ajuste' : tipo === 'reprovar' ? 'reprovado' : 'em-analise'
+    p.status = tipo === 'aprovar' ? (semEmpresa ? 'aprovado' : 'ativo') : tipo === 'aprovar-cadastro' ? 'entrevista' : tipo === 'aprovar-espera' ? 'em-espera' : tipo === 'ajuste' ? 'requer-ajuste' : tipo === 'reprovar' ? 'reprovado' : voltaEntrevista ? 'entrevista' : 'em-analise'
     return { ok: true }
   },
   /** Configurações do cadastro (prazo da empresa, abertura da plataforma). */
@@ -495,6 +548,7 @@ export const mngProfissionalService = {
     await delay(rand(250, 450))
     const p = mngProfissionais.find((x) => x.id === id)
     if (!p || p.status !== 'aprovado') return { ok: false, erro: 'O profissional não está aguardando a empresa.' }
+    if (processoSuspenso(id)) return { ok: false, erro: 'O processo está suspenso e o prazo, parado.' }
     if (!Number.isInteger(dias) || dias < 1 || dias > 180) return { ok: false, erro: 'Informe de 1 a 180 dias.' }
     const ae = analiseEmpresaDe(id)
     const base = ae.prazoEmpresa && ae.prazoEmpresa > MNG_TODAY ? ae.prazoEmpresa : MNG_TODAY
@@ -539,9 +593,10 @@ export const mngProfissionalService = {
     return { ok: true }
   },
   /** Muda a situação do tipo com as regras de negócio e registra na auditoria.
-     - ativar: exige o tipo completo; cadastros suspensos voltam para análise.
-     - inativar: saída gradual — sai do cadastro e da triagem; cadastros em
-       análise ficam suspensos; ativos seguem com quem já acompanham, sem novos
+     - ativar: exige o tipo completo; candidatos suspensos voltam à etapa
+       em que estavam, com os prazos estendidos pelos dias parados.
+     - inativar: saída gradual. Sai do cadastro e da triagem; os candidatos, em
+       qualquer etapa, ficam suspensos, com os prazos pausados; ativos seguem com quem já acompanham, sem novos
        beneficiários; sessões marcadas são mantidas. Motivo obrigatório se houver vínculos.
      - arquivar: só a partir de inativo (ponto 3). Motivo obrigatório.
      - restaurar: arquivado → inativo. */
@@ -556,12 +611,21 @@ export const mngProfissionalService = {
     if (acao === 'ativar') {
       if (t.status === 'arquivado') return { ok: false, erro: 'Restaure o tipo antes de ativá-lo.' }
       if (pendenciasTipo(t).length) return { ok: false, erro: 'Complete o cadastro do tipo antes de ativá-lo.' }
-      retomados = t.cadastrosSuspensos?.length ?? 0
+      const suspensos = t.cadastrosSuspensos ?? []
+      retomados = suspensos.length
+      for (const pid of suspensos) {
+        estenderPrazos(pid, diasEntre(t.suspensosEm ?? MNG_TODAY, MNG_TODAY))
+        const a = analiseDe(pid)
+        a.emails = [...a.emails, novoEmail('processo-retomado', MNG_TODAY)]
+      }
       t.cadastrosSuspensos = []
+      t.suspensosEm = undefined
       t.status = 'ativo'
     } else if (acao === 'inativar') {
       if (t.status !== 'ativo') return { ok: false, erro: 'Só um tipo ativo pode ser inativado.' }
-      t.cadastrosSuspensos = mngProfissionais.filter((p) => p.tipo === id && (p.status === 'para-analise' || p.status === 'em-analise')).map((p) => p.id)
+      t.cadastrosSuspensos = mngProfissionais.filter((p) => p.tipo === id && NO_PROCESSO.includes(p.status)).map((p) => p.id)
+      t.suspensosEm = MNG_TODAY
+      for (const pid of t.cadastrosSuspensos) { const a = analiseDe(pid); a.emails = [...a.emails, novoEmail('processo-suspenso', MNG_TODAY)] }
       t.status = 'inativo'
     } else if (acao === 'arquivar') {
       if (t.status === 'ativo') return { ok: false, erro: 'Inative o tipo antes de arquivá-lo.' }
@@ -584,7 +648,7 @@ export const mngProfissionalService = {
     const existente = mngTiposProfissional.find((x) => x.id === t.id)
     // A situação só muda por mudarSituacao (com confirmação e auditoria); o salvar preserva.
     const base: MngTipoProfissional = existente
-      ? { ...t, status: existente.status, historico: existente.historico, cadastrosSuspensos: existente.cadastrosSuspensos }
+      ? { ...t, status: existente.status, historico: existente.historico, cadastrosSuspensos: existente.cadastrosSuspensos, suspensosEm: existente.suspensosEm }
       : { ...t, status: 'rascunho' }
     // Tipo ativo não é rebaixado em silêncio: com pendência, não salva (ponto 5).
     if (base.status === 'ativo' && pendenciasTipo(base).length) return { ok: false, erro: 'Tipo ativo: resolva as pendências para salvar.' }
@@ -621,9 +685,7 @@ function decidirEmpresa(p: MngProfissional, d: MngProfissionalDetalhe, tipo: Mng
       ...LEMBRETES_AJUSTE_DIAS.map((dia) => novoEmail('lembrete-ajuste', somaDiasAjuste(MNG_TODAY, dia), { rodada: numero, agendado: true }))]
     p.status = 'validacao-ajuste'
   } else if (tipo === 'reprovar') {
-    const prazoEscolha = somaDias(MNG_TODAY, PRAZO_ESCOLHA_BASE_DIAS)
-    analiseDe(p.id).baseTalentos = { prazoEscolha }
-    a.emails = [...a.emails.map((e) => (e.agendado && !e.cancelado ? { ...e, cancelado: true } : e)), novoEmail('cadastro-reprovado', MNG_TODAY, { prazo: prazoEscolha })]
+    encerrarCadastro(p.id, a)
     p.status = 'reprovado'
   } else return { ok: false, erro: 'Decisão inválida nesta fase.' }
   p.etapaDesde = MNG_TODAY
@@ -638,6 +700,8 @@ const somaDias = (iso: string, dias: number) => {
   return d.toISOString().slice(0, 10)
 }
 const normEmail = (e: string) => e.trim().toLowerCase()
+/** E-mail já usado por quem acessa o Admin YNA ou o Portal Empresa: o profissional precisa informar outro. */
+export const emailDeOutroPortal = (email: string) => [...mngGestores, ...mngUsuariosRh].some((x) => normEmail(x.email) === normEmail(email))
 /** Pendente com validade vencida vira 'expirado' (derivado, não gravado). */
 const comStatusAtual = (c: MngConviteProfissional): MngConviteProfissional =>
   c.status === 'pendente' && c.expiraEm < MNG_TODAY ? { ...c, status: 'expirado' } : { ...c }
@@ -653,6 +717,7 @@ export const mngConviteProfissionalService = {
     await delay(rand(400, 700))
     const email = normEmail(input.email)
     if (mngProfissionais.some((p) => normEmail(p.email) === email)) return { ok: false, erro: 'Já existe um profissional cadastrado com este e-mail.' }
+    if (emailDeOutroPortal(email)) return { ok: false, erro: 'Este e-mail já é usado por um usuário do Manager ou do Portal Empresa. Informe outro.' }
     const aberto = mngConvitesProfissional.map(comStatusAtual).find((c) => normEmail(c.email) === email && (c.status === 'pendente' || c.status === 'em-cadastro'))
     if (aberto) return { ok: false, erro: aberto.status === 'em-cadastro' ? 'Este profissional já está preenchendo o cadastro. Acompanhe pela aba Em cadastro.' : 'Já existe um convite em aberto para este e-mail. Reenvie pela aba Convidados.' }
     const tipo = mngTiposProfissional.find((t) => t.id === input.tipo)

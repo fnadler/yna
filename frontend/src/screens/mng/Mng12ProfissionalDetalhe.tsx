@@ -110,7 +110,7 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
   const faseEmpresa = (['aprovado', 'empresa-expirada', 'validacao', 'validacao-ajuste'] as const).some((s) => s === p.status)
   const [aba, setAba] = useState<'empresa' | 'cadastro'>('empresa')
   const fase = faseEmpresa && aba === 'empresa' ? 'empresa' : 'habilitacao'
-  const editavel = pode('processo.editar') && (fase === 'empresa' ? p.status === 'validacao' : p.status === 'para-analise' || p.status === 'em-analise')
+  const editavel = !p.suspenso && pode('processo.editar') && (fase === 'empresa' ? p.status === 'validacao' : p.status === 'para-analise' || p.status === 'em-analise')
   const verificar = async (item: GrupoVerif, status: MngVerifStatus, obs?: string) => {
     await mngProfissionalService.verificar(p.id, item, status, obs, fase)
     await recarregar()
@@ -140,6 +140,7 @@ function Conteudo({ p: inicial }: { p: MngProfissionalDetalhe }) {
           {!emAnalise && <Button size="sm" variant="secondary" iconLeft="ph:eye-bold" onClick={() => setPreview(true)}>Ver perfil</Button>}
           {pode('profissionais.editar') && p.status === 'ativo' && <Button size="sm" variant="ghost" iconLeft="ph:pause-circle-bold" onClick={() => setConta('inativar')}>Inativar</Button>}
           {pode('profissionais.editar') && p.status === 'inativo' && <Button size="sm" variant="secondary" iconLeft="ph:play-circle-bold" onClick={() => setConta('reativar')}>Reativar</Button>}
+          {p.suspenso && <Badge tone="warning">Suspenso</Badge>}
           <Badge tone={STATUS_TONE[p.status]}>{PROF_STATUS_LABEL[p.status]}</Badge>
         </div>
       </div>

@@ -104,7 +104,7 @@ function CardTipo({ t, onAbrir }: { t: MngTipoComVinculos; onAbrir: () => void }
   const suspensos = t.cadastrosSuspensos?.length ?? 0
   // Contador (ponto 25): ativos e em análise; reprovados/inativos não entram.
   const profissionais = v.ativos + v.emAnalise === 0 ? 'Nenhum profissional'
-    : [v.ativos && `${v.ativos} ativo(s)`, v.emAnalise && `${v.emAnalise} em análise`].filter(Boolean).join(' · ')
+    : [v.ativos && `${v.ativos} ativo(s)`, v.emAnalise && `${v.emAnalise} no processo seletivo`].filter(Boolean).join(' · ')
   return (
     <button onClick={onAbrir} className="rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:border-border-strong">
       <div className="flex items-start justify-between gap-3">

@@ -71,7 +71,7 @@ export function TipoProfissionalModal({ tipo, onClose, onSaved, onDeleted }: {
     const r = await mngProfissionalService.mudarSituacao(atual.id, 'ativar')
     if (!r.ok) { setAviso(r.erro); return }
     setSalvo(r.tipo)
-    setAviso(r.retomados ? `Tipo ativado. ${plural(r.retomados, 'cadastro suspenso voltou', 'cadastros suspensos voltaram')} para análise.` : 'Tipo ativado.')
+    setAviso(r.retomados ? `Tipo ativado. ${plural(r.retomados, 'cadastro suspenso voltou', 'cadastros suspensos voltaram')} à etapa em que ${r.retomados === 1 ? 'estava' : 'estavam'}.` : 'Tipo ativado.')
   }
 
   return (
@@ -108,7 +108,7 @@ export function TipoProfissionalModal({ tipo, onClose, onSaved, onDeleted }: {
 function ImpactoVinculos({ v }: { v: MngTipoVinculos }) {
   const itens = [
     { n: v.ativos, l: 'profissionais ativos', icon: 'ph:user-check-bold' },
-    { n: v.emAnalise, l: 'cadastros em análise', icon: 'ph:hourglass-medium-bold' },
+    { n: v.emAnalise, l: 'candidatos no processo seletivo', icon: 'ph:hourglass-medium-bold' },
     { n: v.beneficiarios, l: 'beneficiários em acompanhamento', icon: 'ph:heartbeat-bold' },
     { n: v.sessoesAgendadas, l: 'sessões agendadas', icon: 'ph:calendar-check-bold' },
   ]
@@ -165,7 +165,7 @@ function ConfirmarInativacao({ tipo, onCancel, onFeito }: { tipo: MngTipoComVinc
                 <Consequencia icon="ph:eye-slash-bold">O tipo deixa de aparecer no cadastro de novos profissionais e na triagem dos beneficiários.</Consequencia>
                 {v.ativos > 0 && <Consequencia icon="ph:user-check-bold">{v.ativos === 1 ? '1 profissional ativo continua atendendo quem já acompanha, mas não recebe novos beneficiários.' : `${v.ativos} profissionais ativos continuam atendendo quem já acompanham, mas não recebem novos beneficiários.`}</Consequencia>}
                 {v.sessoesAgendadas > 0 && <Consequencia icon="ph:calendar-check-bold">{plural(v.sessoesAgendadas, 'sessão agendada é mantida', 'sessões agendadas são mantidas')}.</Consequencia>}
-                {v.emAnalise > 0 && <Consequencia icon="ph:pause-circle-bold">{v.emAnalise === 1 ? '1 cadastro em análise fica suspenso e volta para análise se o tipo for reativado.' : `${v.emAnalise} cadastros em análise ficam suspensos e voltam para análise se o tipo for reativado.`}</Consequencia>}
+                {v.emAnalise > 0 && <Consequencia icon="ph:pause-circle-bold">{v.emAnalise === 1 ? '1 candidato fica suspenso na etapa em que está, com os prazos pausados, e volta ao mesmo ponto se o tipo for reativado.' : `${v.emAnalise} candidatos ficam suspensos na etapa em que estão, com os prazos pausados, e voltam ao mesmo ponto se o tipo for reativado.`} Entrevistas já marcadas aparecem em Ações pendentes, para a equipe resolver.</Consequencia>}
                 <Consequencia icon="ph:bell-bold">Os profissionais do tipo são avisados por e-mail e no app.</Consequencia>
               </ul>
             </div>
@@ -312,7 +312,7 @@ function Assistente({ inicial, situacao, novo, aviso, onClose, onSaved, onSubtel
     ? `Aparece no cadastro de profissionais e na triagem.${isSuperAdmin ? '' : ' Só um Super-Admin pode inativar.'}`
     : mudou ? 'Salve as alterações antes de ativar.'
     : pendSalvo.length ? `Para ativar, falta: ${pendSalvo[0].texto.toLowerCase()}.`
-    : suspensos ? `Não aparece para profissionais nem beneficiários. Ao reativar, ${plural(suspensos, 'cadastro suspenso volta', 'cadastros suspensos voltam')} para análise.`
+    : suspensos ? `Não aparece para profissionais nem beneficiários. Ao reativar, ${plural(suspensos, 'cadastro suspenso volta', 'cadastros suspensos voltam')} à etapa em que ${suspensos === 1 ? 'estava' : 'estavam'}.`
     : 'Não aparece para profissionais nem beneficiários.'
 
   return (

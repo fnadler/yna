@@ -1,6 +1,7 @@
 import { lerSessaoPro, type AjustePro, type EntrevistaPro } from '../contexts/ProContext'
 import { analiseDe, analiseEmpresaDe, mngConfigCadastro, mngConvitesProfissional, mngProfissionais, MNG_TODAY } from './mngMock'
 import { rodadaAtual, rodadaExpirada } from './ajustesCadastro'
+import { processoSuspenso } from './tiposProfissional'
 
 /* Contas de profissionais (protótipo). A conta existe para quem já criou o
    acesso pelo convite: quem está preenchendo o cadastro (convite "em
@@ -18,6 +19,8 @@ export type SituacaoConta =
   | { tipo: 'ajuste-empresa'; ajuste: AjustePro }
   | { tipo: 'habilitado' }
   | { tipo: 'inativo' }
+  /** O tipo de profissional foi inativado: processo parado, com os prazos pausados. */
+  | { tipo: 'suspenso' }
   | { tipo: 'reprovado'; escolha?: 'manter' | 'excluir'; prazoEscolha?: string }
 
 /** id: profissional no Manager · entrevista, enviadoEm e prazoEmpresa: o que o andamento mostra. */
@@ -61,6 +64,7 @@ export function contaPorEmail(email: string): ContaProfissional | undefined {
     const entrevista = (ent.status === 'agendada' || ent.status === 'nao-compareceu') && ent.data && ent.hora && ent.link
       ? { data: ent.data, hora: ent.hora, link: ent.link, faltou: ent.status === 'nao-compareceu' || undefined } : undefined
     const base = { nome: p.nome, email: p.email, id: p.id, confirmarAgenda: mngConfigCadastro.plataformaAberta && p.status === 'ativo' && !p.agendaConfirmadaEm, entrevista, enviadoEm: p.etapaDesde, prazoEmpresa: analiseEmpresaDe(p.id).prazoEmpresa }
+    if (processoSuspenso(p.id)) return { ...base, situacao: { tipo: 'suspenso' } }
     if (p.status === 'requer-ajuste' || p.status === 'expirado') {
       const ajuste = ajusteDoProfissional(p.id)
       if (ajuste) return { ...base, situacao: ajuste.situacao === 'expirado' ? { tipo: 'expirado', ajuste } : { tipo: 'ajuste', ajuste } }

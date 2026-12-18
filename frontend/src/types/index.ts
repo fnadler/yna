@@ -998,9 +998,11 @@ export interface MngTipoProfissional {
      mngGraduacoes). O curso, a instituição, a conclusão e o diploma são
      obrigatórios para todos os tipos, na etapa Formação. */
   graduacoesAceitas: string[]
-  /** Ids dos cadastros (em análise) suspensos pela inativação do tipo;
-     voltam para análise quando o tipo é reativado. */
+  /** Ids dos candidatos suspensos pela inativação do tipo, em qualquer etapa
+     do processo; voltam à mesma etapa quando o tipo é reativado. */
   cadastrosSuspensos?: string[]
+  /** Desde quando estão suspensos: na volta, os prazos andam esses dias. */
+  suspensosEm?: string
   /** Auditoria de ativação, inativação, arquivamento e restauração. */
   historico?: MngTipoEvento[]
   /** Campos específicos deste tipo (os comuns ficam no cadastro do profissional). */
@@ -1049,6 +1051,8 @@ export interface MngProfissional {
   entrevista?: Pick<MngEntrevista, 'status' | 'data' | 'hora' | 'entrevistadores'>
   /** O que o Manager precisa fazer agora; ausente quando depende do profissional ou de demanda. */
   acao?: MngAcaoPendente
+  /** O tipo foi inativado: o processo fica parado, com os prazos pausados (derivado). */
+  suspenso?: boolean
   /** Respostas do cadastro, por id do campo, para os filtros das listagens (na listagem). */
   respostas?: Record<string, string[]>
 }
@@ -1079,6 +1083,13 @@ export interface MngConviteProfissional {
   ultimoAcessoEm?: string
   /** Em preenchimento: itens que marcou como "Enviar depois". */
   itensAdiados?: string[]
+  /** Passou por todas as etapas: faltam só os itens adiados e o envio. */
+  etapasCompletas?: boolean
+  /** Lembretes do cadastro já enviados antes do último acesso (cada um sai uma vez só). */
+  lembretesEnviados?: { n: number; em: string }[]
+  /** Por que a régua parou (pediu para não receber ou o e-mail foi devolvido) e desde quando. */
+  lembretesParada?: 'nao-receber' | 'devolvido'
+  lembretesParadosEm?: string
   /** Preenchidos quando o profissional envia o cadastro. */
   cadastradoEm?: string
   profissionalId?: string
@@ -1173,7 +1184,9 @@ export interface RodadaAjuste {
   comentario?: string
 }
 export type EmailProTemplate = 'ajuste-solicitado' | 'lembrete-ajuste' | 'ajustes-recebidos' | 'prazo-expirado' | 'cadastro-aprovado' | 'cadastro-em-espera' | 'aguardando-empresa' | 'empresa-validada' | 'cadastro-reprovado'
-  | 'entrevistador-convite' | 'entrevistador-remarcada' | 'entrevistador-retirada'
+  | 'entrevistador-convite' | 'entrevistador-remarcada' | 'entrevistador-retirada' | 'entrevistador-desmarcada'
+  | 'convite' | 'lembrete-convite' | 'lembrete-cadastro' | 'aviso-exclusao-cadastro'
+  | 'cadastro-reaberto' | 'entrevista-reaberta' | 'entrevista-desmarcada' | 'processo-suspenso' | 'processo-retomado'
   | 'entrevista-agendada' | 'entrevista-falta' | 'lembrete-empresa' | 'prazo-empresa-expirado' | 'conta-inativada' | 'conta-reativada' | 'plataforma-aberta'
 export interface EmailEnviado {
   id: string

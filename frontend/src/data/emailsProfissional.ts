@@ -1,5 +1,5 @@
 import type { EmailProTemplate } from '../types'
-import { fmtData, diasEntre } from './ajustesCadastro'
+import { CONTATO_YNA, fmtData, diasEntre } from './ajustesCadastro'
 
 /* Templates dos e-mails ao profissional durante a análise do cadastro.
    Remetente: cadastro@yna.care. Canal único pelo sistema: e-mail.
@@ -23,6 +23,16 @@ export const EMAIL_TEMPLATE_LABEL: Record<EmailProTemplate, string> = {
   'entrevistador-convite': 'Convite para entrevistar',
   'entrevistador-remarcada': 'Entrevista remarcada',
   'entrevistador-retirada': 'Saída da entrevista',
+  'entrevistador-desmarcada': 'Entrevista desmarcada',
+  convite: 'Convite para o cadastro',
+  'lembrete-convite': 'Lembrete do convite',
+  'lembrete-cadastro': 'Lembrete do cadastro',
+  'aviso-exclusao-cadastro': 'Aviso de exclusão dos dados',
+  'cadastro-reaberto': 'Análise reaberta',
+  'entrevista-reaberta': 'Cadastro reativado para a entrevista',
+  'entrevista-desmarcada': 'Entrevista desmarcada',
+  'processo-suspenso': 'Processo suspenso',
+  'processo-retomado': 'Processo retomado',
   'lembrete-empresa': 'Lembrete: enviar a empresa',
   'prazo-empresa-expirado': 'Prazo da empresa vencido',
   'conta-inativada': 'Conta inativada',
@@ -36,6 +46,7 @@ export type EmailBloco =
   | { tipo: 'recado'; titulo: string; texto: string }
   | { tipo: 'botao'; texto: string }
   | { tipo: 'nota'; texto: string }
+  | { tipo: 'link'; texto: string }
   | { tipo: 'assinatura' }
 
 export interface EmailMontado { assunto: string; preheader: string; blocos: EmailBloco[] }
@@ -50,12 +61,32 @@ export interface EmailContexto {
   mensagem?: string
   motivo?: string
   entrevista?: { data: string; hora: string; link: string; remarcada?: boolean }
+  /** Lembrete do cadastro não enviado: qual deles e em que ponto a pessoa parou. */
+  lembrete?: number
+  andamento?: AndamentoCadastro
 }
+/** Ponto em que o cadastro parou. `etapa` começa em 0. */
+export interface AndamentoCadastro {
+  etapa: number; total: number; nomeEtapa: string
+  /** Itens marcados como "Enviar depois" que ainda faltam. */
+  itens: string[]
+  /** Passou por todas as etapas: só faltam os itens e o envio. */
+  completas?: boolean
+}
+/** O que ter em mãos na etapa em que parou, e as etapas com "Enviar depois". */
+const DOCUMENTOS_ETAPA: Record<number, string> = {
+  1: 'RG ou CNH', 2: 'computador ou celular com câmera', 3: 'carteira e certidão de regularidade do conselho e os dados da graduação',
+  4: 'diploma', 5: 'currículo em PDF e os certificados das especializações', 9: 'um lugar silencioso e com boa luz, para gravar o vídeo', 10: 'cartão CNPJ e os dados da conta da empresa, se já tiver uma',
+}
+const ETAPAS_COM_ADIAVEL = [0, 3, 4, 5, 9]
+const ETAPA_EMPRESA = 10
+const minuscula = (x: string) => x.charAt(0).toLowerCase() + x.slice(1)
+const enumerar = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`)
 
 const primeiroNome = (n: string) => n.trim().split(/\s+/)[0] || n
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 const NOTA_PRIVACIDADE = 'Por segurança, este e-mail não traz os dados do seu cadastro. Para ver o que você informou, entre na plataforma pelo botão acima.'
-const AJUDA = 'Ficou com dúvida? É só responder este e-mail ou falar com a equipe pelo WhatsApp (11) 4000-2026.'
+const AJUDA = 'Ficou com dúvida? É só responder este e-mail ou falar com a equipe pelo WhatsApp ' + CONTATO_YNA.whatsapp + '.'
 
 /** Todo e-mail fecha com a assinatura da equipe, antes da nota de rodapé. */
 export function montarEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
@@ -156,11 +187,12 @@ function corpoEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
     case 'aguardando-empresa':
       return {
         assunto: 'Seu cadastro na YNA foi aprovado',
-        preheader: 'Falta só a empresa para você começar a atender.',
+        preheader: ctx.prazo ? `Envie a empresa até ${prazo} para começar a atender.` : 'Falta só a empresa para você começar a atender.',
         blocos: [
           { tipo: 'p', texto: `Olá, ${nome}.` },
           { tipo: 'p', texto: 'Boas notícias: a equipe da YNA aprovou o seu cadastro e a sua entrevista.' },
           { tipo: 'p', texto: 'Para começar a atender, falta só a empresa. Quando ela estiver aberta, entre na plataforma e envie o cartão CNPJ e os dados da conta no nome dela. A equipe confere e libera você.' },
+          ...(ctx.prazo ? [{ tipo: 'recado' as const, titulo: 'Prazo', texto: `Você tem até ${prazo} para enviar a empresa. Se precisar de mais tempo, fale com a equipe antes dessa data.` }] : []),
           { tipo: 'botao', texto: 'Informar a minha empresa' },
           { tipo: 'recado', titulo: 'Ainda não tem empresa?', texto: 'A YNA tem uma parceria com o Dr. Finanças, contabilidade digital feita para a saúde. Ele faz um diagnóstico tributário gratuito, mostra se abrir uma empresa compensa para você e ajuda a abrir. O link está na plataforma.' },
           { tipo: 'nota', texto: AJUDA },
@@ -286,6 +318,110 @@ function corpoEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
           { tipo: 'nota', texto: AJUDA },
         ],
       }
+    case 'convite':
+    case 'lembrete-convite': {
+      const lembrete = t === 'lembrete-convite'
+      return {
+        assunto: lembrete ? `O seu convite para a YNA vale até ${prazo}` : 'Você foi convidado(a) para fazer parte da YNA',
+        preheader: lembrete ? 'Crie a sua conta antes que o link expire.' : `Crie a sua conta até ${prazo}.`,
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: lembrete
+            ? `Você recebeu um convite para se cadastrar como profissional na YNA e ainda não criou a sua conta. O link vale até ${prazo}.`
+            : 'A YNA convida você a se cadastrar como profissional na plataforma.' },
+          { tipo: 'p', texto: 'Depois de criar a conta, você pode preencher o cadastro aos poucos: tudo fica salvo.' },
+          { tipo: 'botao', texto: 'Criar minha conta' },
+          ...(lembrete ? [{ tipo: 'p' as const, texto: 'Se não tiver interesse, você não precisa fazer nada. Não enviamos outros lembretes sobre este convite.' }] : [{ tipo: 'p' as const, texto: `O link vale até ${prazo}.` }]),
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    }
+    case 'lembrete-cadastro':
+      return lembreteCadastro(nome, ctx)
+    case 'aviso-exclusao-cadastro':
+      return {
+        assunto: `Os seus dados na YNA serão excluídos em ${prazo}`,
+        preheader: 'Entre na sua conta se quiser manter o cadastro.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: `Você começou um cadastro na YNA e não acessa a sua conta há mais de cinco meses. Para proteger os seus dados, vamos excluir o cadastro e os documentos em ${prazo}.` },
+          { tipo: 'p', texto: 'Se quiser manter o cadastro, é só entrar na sua conta antes dessa data. Se não, você não precisa fazer nada.' },
+          { tipo: 'botao', texto: 'Manter meu cadastro' },
+          { tipo: 'p', texto: 'Depois da exclusão, você vai precisar de um novo convite para se cadastrar.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'cadastro-reaberto':
+      return {
+        assunto: 'O seu cadastro na YNA voltou para análise',
+        preheader: 'A equipe vai rever as suas informações.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'A equipe da YNA reabriu a análise do seu cadastro. Você não precisa fazer nada agora.' },
+          { tipo: 'p', texto: 'Avisamos você por e-mail sobre o próximo passo, ou se precisarmos de alguma informação. A reabertura não garante a aprovação.' },
+          { tipo: 'botao', texto: 'Acompanhar meu cadastro' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'entrevista-reaberta':
+      return {
+        assunto: 'Vamos combinar uma nova data para a sua entrevista',
+        preheader: 'A equipe da YNA reativou o seu cadastro.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'A equipe da YNA reativou o seu cadastro, que volta para a etapa de entrevista.' },
+          { tipo: 'p', texto: 'Entramos em contato para combinar a data e o horário. Se preferir, responda este e-mail com os dias em que você pode.' },
+          { tipo: 'p', texto: 'A reativação não garante a aprovação, que depende da entrevista.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'entrevista-desmarcada': {
+      const e = ctx.entrevista
+      return {
+        assunto: 'Sua entrevista na YNA foi desmarcada',
+        preheader: 'Avisamos você quando houver uma nova data.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: `Precisamos desmarcar a sua entrevista${e ? ` de ${fmtData(e.data)}, às ${e.hora}` : ''}. Pedimos desculpas pela mudança.` },
+          { tipo: 'p', texto: 'O seu cadastro continua aprovado e guardado. Entramos em contato para combinar uma nova data quando o processo for retomado.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    }
+    case 'entrevistador-desmarcada': {
+      const e = ctx.entrevista
+      return {
+        assunto: `Entrevista com ${ctx.nome} desmarcada`,
+        preheader: 'Pode liberar o horário na sua agenda.',
+        blocos: [
+          { tipo: 'p', texto: 'Olá.' },
+          { tipo: 'p', texto: `A entrevista com ${ctx.nome}${e ? `, em ${fmtData(e.data)}, às ${e.hora},` : ''} foi desmarcada. Pode liberar o horário na sua agenda.` },
+        ],
+      }
+    }
+    case 'processo-suspenso':
+      return {
+        assunto: 'O seu processo na YNA está suspenso por enquanto',
+        preheader: 'O seu cadastro continua guardado e os prazos estão parados.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'A YNA suspendeu, por enquanto, a entrada de novos profissionais da sua área. Por isso, o seu processo fica parado na etapa em que está.' },
+          { tipo: 'p', texto: 'O seu cadastro continua guardado e nenhum prazo corre nesse período. Se o processo for retomado, avisamos você por e-mail.' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
+    case 'processo-retomado':
+      return {
+        assunto: 'O seu processo na YNA foi retomado',
+        preheader: 'Você continua na mesma etapa em que estava.',
+        blocos: [
+          { tipo: 'p', texto: `Olá, ${nome}.` },
+          { tipo: 'p', texto: 'A YNA retomou o processo para profissionais da sua área, e o seu cadastro continua na mesma etapa em que estava.' },
+          { tipo: 'p', texto: 'Se havia um prazo em andamento, ele foi estendido pelos dias da suspensão. Entre na plataforma para ver o próximo passo.' },
+          { tipo: 'botao', texto: 'Acompanhar meu cadastro' },
+          { tipo: 'nota', texto: AJUDA },
+        ],
+      }
     case 'conta-inativada':
       return {
         assunto: 'Sua conta na YNA foi inativada',
@@ -322,5 +458,63 @@ function corpoEmail(t: EmailProTemplate, ctx: EmailContexto): EmailMontado {
           { tipo: 'nota', texto: AJUDA },
         ],
       }
+  }
+}
+
+/* Régua de quem criou a conta e não enviou o cadastro. O texto muda conforme o
+   ponto em que a pessoa parou; todos trazem o link para não receber mais. */
+function lembreteCadastro(nome: string, ctx: EmailContexto): EmailMontado {
+  const a = ctx.andamento ?? { etapa: 0, total: 11, nomeEtapa: 'Dados pessoais', itens: [] }
+  const ponto = `na etapa ${a.etapa + 1} de ${a.total}, ${a.nomeEtapa}`
+  const itens = enumerar(a.itens.map(minuscula))
+  const faltam = a.total - a.etapa
+  const soItens = !!a.completas && a.itens.length > 0
+  const soEnviar = !!a.completas && !a.itens.length
+  const montar = (assunto: string, preheader: string, corpo: EmailBloco[], botao = 'Continuar meu cadastro'): EmailMontado => ({
+    assunto, preheader,
+    blocos: [{ tipo: 'p', texto: `Olá, ${nome}.` }, ...corpo, { tipo: 'botao', texto: botao }, { tipo: 'nota', texto: AJUDA }, { tipo: 'link', texto: 'Não quero mais receber estes lembretes' }],
+  })
+  const p = (texto: string): EmailBloco => ({ tipo: 'p', texto })
+  switch (ctx.lembrete) {
+    case 2:
+      if (a.completas) return montar('Veja o que falta no seu cadastro', 'Falta pouco para enviar.', [
+        p(soEnviar ? 'Você preencheu todas as etapas. Falta só revisar e enviar o cadastro para a análise da YNA.' : 'Você preencheu todas as etapas. Para enviar o cadastro para a análise da YNA, falta só:'),
+        ...(soItens ? [{ tipo: 'recado' as const, titulo: 'Para enviar', texto: a.itens.join('\n') }] : []),
+      ], soEnviar ? 'Revisar e enviar' : 'Enviar o que falta')
+      return montar('Veja o que falta no seu cadastro', `${faltam === 1 ? 'Falta 1 etapa' : `Faltam ${faltam} etapas`} para enviar.`, [
+        p(`${faltam === 1 ? 'Falta 1 etapa' : `Faltam ${faltam} etapas`} para você enviar o seu cadastro para a análise da YNA.`),
+        ...(DOCUMENTOS_ETAPA[a.etapa] || itens ? [{ tipo: 'lista' as const, itens: [
+          ...(DOCUMENTOS_ETAPA[a.etapa] ? [{ titulo: 'Para a próxima etapa, tenha em mãos', texto: DOCUMENTOS_ETAPA[a.etapa] }] : []),
+          ...(itens ? [{ titulo: 'Você deixou para depois', texto: itens }] : []),
+        ] }] : []),
+        ...(ETAPAS_COM_ADIAVEL.includes(a.etapa) ? [p('Não está com algum arquivo? Siga em frente e marque "Enviar depois". Você completa antes de enviar o cadastro.')] : []),
+      ])
+    case 3:
+      return montar('Podemos ajudar com o seu cadastro?', 'Responda este e-mail e a equipe da YNA ajuda você.', [
+        p(a.completas ? `O seu cadastro continua salvo. ${soItens ? `Para enviar, falta só: ${itens}.` : 'Falta só revisar e enviar.'} Ficou com alguma dúvida ou teve dificuldade com um documento, a câmera ou o vídeo?`
+          : `O seu cadastro continua salvo ${ponto}. Ficou com alguma dúvida ou teve dificuldade com um documento, a câmera ou o vídeo?`),
+        p(`Responda este e-mail ou fale com a equipe pelo WhatsApp. Atendemos de ${minuscula(CONTATO_YNA.horario)}.`),
+        ...(!a.completas && a.etapa <= ETAPA_EMPRESA ? [{ tipo: 'recado' as const, titulo: 'Ainda não tem empresa?', texto: 'Você pode enviar o cadastro assim mesmo e informar a empresa depois, se for aprovado.' }] : []),
+      ])
+    case 4:
+      return montar(itens ? 'Já conseguiu os documentos que faltavam?' : 'Seu cadastro na YNA continua aberto', 'O seu cadastro continua salvo.', [
+        p(itens ? `Sabemos que alguns documentos demoram. Se você já conseguiu os que faltavam (${itens}), é só entrar e enviar. O resto do cadastro continua como você deixou.`
+          : a.completas ? 'Você preencheu todas as etapas. Falta só revisar e enviar o cadastro.'
+          : `O seu cadastro continua salvo ${ponto}. Você pode terminar quando quiser, aos poucos.`),
+      ])
+    case 5:
+      return montar('Último lembrete sobre o seu cadastro', 'Depois deste, não enviamos mais lembretes.', [
+        p('Este é o nosso último lembrete sobre o seu cadastro na YNA.'),
+        p(`Se ainda quiser participar, entre e continue de onde parou. O cadastro fica guardado${ctx.prazo ? ` até ${fmtData(ctx.prazo)}` : ' por 6 meses depois do seu último acesso'}, e avisamos você antes de excluir os dados.`),
+        p('Se não for o momento, você não precisa fazer nada. Para excluir os seus dados agora, responda este e-mail.'),
+      ])
+    default:
+      return montar('Seu cadastro na YNA está salvo', 'Continue de onde parou, quando for melhor para você.', a.completas ? [
+        p(`Você preencheu todas as etapas do seu cadastro na YNA. ${soItens ? `Para enviar, falta só: ${itens}.` : 'Falta só revisar e enviar.'}`),
+        p('Quando puder, entre com o seu e-mail e a sua senha para concluir.'),
+      ] : [
+        p(`Você começou o seu cadastro na YNA e parou ${ponto}. Está tudo salvo.`),
+        p('Quando puder, entre com o seu e-mail e a sua senha para continuar do mesmo ponto.'),
+      ])
   }
 }

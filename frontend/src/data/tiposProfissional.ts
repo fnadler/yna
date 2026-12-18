@@ -143,7 +143,7 @@ export const camposPerfil = (tipo: MngTipoProfissional): MngCampoCadastro[] => [
 
 /** Áreas de saber do psicólogo (lista do cliente, 09/12/2026). Só o item 1
    tem subitens por enquanto; "Infância e desenvolvimento infantil" fica
-   oculto até a YNA decidir se atende crianças. */
+   oculto: no MVP, a YNA não atende crianças (decisão de 18/12/2026). */
 const AREAS_SABER_PSI: MngCampoItem[] = [
   { nome: 'Saúde emocional e transtornos psicológicos', subitens: [
     'Ansiedade e preocupações excessivas', 'Depressão e tristeza persistente', 'Estresse e sobrecarga emocional',
@@ -167,7 +167,8 @@ const AREAS_SABER_PSI: MngCampoItem[] = [
   { nome: 'Psicologia de casal', subitens: [] },
   { nome: 'Psicologia da família', subitens: [] },
 ]
-const PUBLICO = ['Crianças', 'Adolescentes', 'Adultos', 'Idosos', 'Casais']
+/** Sem "Crianças": no MVP, a YNA não atende crianças (decisão de 18/12/2026). */
+const PUBLICO = ['Adolescentes', 'Adultos', 'Idosos', 'Casais']
 
 export const mngTiposProfissional: MngTipoProfissional[] = [
   {
@@ -195,7 +196,7 @@ export const mngTiposProfissional: MngTipoProfissional[] = [
     graduacoesAceitas: ['nutricao'],
     campos: [
       { id: 'n1', label: 'Áreas de atuação', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', filtroManager: true, opcoes: ['Emagrecimento', 'Nutrição esportiva', 'Nutrição clínica', 'Materno-infantil', 'Comportamento alimentar', 'Vegetarianismo'] },
-      { id: 'n2', label: 'Público atendido', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', opcoes: ['Crianças', 'Adolescentes', 'Adultos', 'Idosos', 'Gestantes'] },
+      { id: 'n2', label: 'Público atendido', tipo: 'multiselect', obrigatorio: true, visibilidade: 'publico', opcoes: ['Adolescentes', 'Adultos', 'Idosos', 'Gestantes'] },
     ],
     triagem: [],
   },
@@ -239,6 +240,9 @@ export const camposVinculaveis = (tipo: MngTipoProfissional): MngCampoCadastro[]
 /** Etapas do cadastro do tipo (TipoProfissionalModal). */
 export type EtapaTipo = 'identificacao' | 'conselho' | 'graduacao' | 'campos'
 export interface PendenciaTipo { etapa: EtapaTipo; texto: string }
+
+/** O tipo do candidato foi inativado: o processo dele está suspenso. */
+export const processoSuspenso = (profissionalId: string) => mngTiposProfissional.some((t) => t.cadastrosSuspensos?.includes(profissionalId))
 
 /** O que falta para o tipo poder ser ativado. Vazio = pronto.
    A triagem está fora do cadastro do tipo por ora e não entra aqui; campos
